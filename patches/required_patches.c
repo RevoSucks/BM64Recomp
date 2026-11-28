@@ -725,10 +725,14 @@ typedef unsigned int uintptr_t;
 
 void *Libc_Memcpy(uintptr_t dest, uintptr_t source, s32 c);
 
+void level_projection(void);
+
 RECOMP_PATCH void func_8022787C(Gfx** mainGfx) {
     Gfx* gfx;
     s32 i;
     struct FrameBuffer *buffer;
+
+    level_projection(); // the level editor draws the stage beside its panel (patches/level.c)
 
     gfx = *mainGfx;
 
@@ -1012,6 +1016,24 @@ RECOMP_PATCH void func_80225840(void *arg0) {
     id = Gfx_GetAvailableBuffer();
     func_8026C77C();
     g_initRandom(osGetTime());
+    // func_8023A870 passes a pointer to the slot's number to the death process (gen_patches.py: SLOT_NUMBERS).
+    for (s32 slot = 0; slot < 8; slot++) {
+        ((volatile s32*)0x80707F00)[slot] = slot;
+    }
+    // Level of computer players 5 to 8 (patches/eightslots.c: EXTRA_DIFFICULTIES), II like the game's default.
+    for (s32 slot = 0; slot < 4; slot++) {
+        ((volatile s32*)0x80707F40)[slot] = 1;
+    }
+    // Team battles: x of each team's HUD gem column and the gem tile (gen_patches.py: TEAM_MOVES). Teams 2 and 3
+    // take the red gem from their recolored sheets (patches/eightslots.c).
+    {
+        static const f32 gemX[4] = { 28.0f, 276.0f, 52.0f, 252.0f };
+        static const s32 gemTile[4] = { 0x12, 0x16, 0x16, 0x16 };
+        for (s32 team = 0; team < 4; team++) {
+            ((volatile f32*)0x80707D70)[team] = gemX[team];
+            ((volatile s32*)0x80707D80)[team] = gemTile[team];
+        }
+    }
     temp_s0 = func_802998EC(0x1000); // mistake. This is secure mapped via the earlier set_secure_call_arr(5) call. Hudson called the unsecure function.
     func_80237890();
     HuPrcCreate(&func_80236F54, 0, (void*)temp_s0, 0x1000, 0x401);
@@ -1323,6 +1345,9 @@ RECOMP_EXPORT void clearTrackedTexture(void) {
     }
 }
 
+s32 eightslots_real_file(s32 fileID);
+void eightslots_after_file_load(s32 fileID, void* data);
+
 // allocate and load model
 RECOMP_PATCH void *func_8026CE28(s32 fileID) {
     s32 id;
@@ -1356,11 +1381,12 @@ RECOMP_PATCH void *func_8026CE28(s32 fileID) {
         D_802AFC30 += 1;
         D_800A7F30[id].fileID = fileID;
         func_802267E0(0x18);
-        sp24 = func_80226604(fileID, 1);
+        sp24 = func_80226604(eightslots_real_file(fileID), 1);
         func_8022616C(&size, 4, 1, sp24);
         D_800A7F30[id].unk4 = func_802998EC(size); // malloc
         func_80292BD0(sp24, D_800A7F30[id].unk4, size);
         func_80226368(sp24);
+        eightslots_after_file_load(fileID, D_800A7F30[id].unk4);
     }
     D_800A7F30[id].unkC++;
 
@@ -1777,6 +1803,17 @@ static const f32 original_aspect_ratio = (f32)((f32)320/ (f32)240);
 
 // compute floating point matrix from float values for the given FrameBuffer
 RECOMP_PATCH void func_80227CD0(FBInfo *arg0, f32 xEye, f32 yEye, f32 zEye, f32 xAt, f32 yAt, f32 zAt, f32 xUp, f32 yUp, f32 zUp) {
+    // A level that makes the stage bigger (patches/level.c set_view): camera 0 looks at the middle of the new floor
+    // from further away, in a battle and in the level editor.
+    volatile f32* view = (volatile f32*)0x80720034; // EDITOR_INFO + EI_VIEW_SCALE * 4, then x and z
+    if ((u32)arg0 == 0x800BD5B0 && (*(volatile s32*)0x802AC5D0 & 0x4) && view[0] > 1.0f) {
+        f32 atX = xAt + view[1], atZ = zAt + view[2];
+        xEye = atX + (xEye - xAt) * view[0];
+        yEye = yAt + (yEye - yAt) * view[0];
+        zEye = atZ + (zEye - zAt) * view[0];
+        xAt = atX;
+        zAt = atZ;
+    }
     func_8029B908(&arg0->mtx, xEye, yEye, zEye, xAt, yAt, zAt, xUp, yUp, zUp); // guLookAt
     func_8029BB38(&D_802A5418, &arg0->mtx); // guMtxL2F
 
@@ -1788,6 +1825,10 @@ RECOMP_PATCH void func_80227CD0(FBInfo *arg0, f32 xEye, f32 yEye, f32 zEye, f32 
 extern void func_8029BE20(void *, void *, f32, f32, f32, f32, f32);
 
 RECOMP_PATCH void func_80227C50(f32 fovy, f32 aspect, f32 near, f32 far, f32 scale) {
+    volatile f32* view = (volatile f32*)0x80720034; // a bigger stage's camera backs away (func_80227CD0): see as far
+    if ((*(volatile s32*)0x802AC5D0 & 0x4) && view[0] > 1.0f) {
+        far *= view[0];
+    }
     func_8029BE20(&D_802A53D8, &D_802A53D0, fovy, aspect, near, far, scale);
 }
 

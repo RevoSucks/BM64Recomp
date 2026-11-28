@@ -34,6 +34,9 @@
 #include "zelda_render.h"
 #include "zelda_support.h"
 #include "zelda_cheats.h"
+#include "netplay.h"
+#include "restart.h"
+#include "updater.h"
 #include "zelda_game.h"
 #include "recomp_data.h"
 #include "ovl_patches.hpp"
@@ -58,7 +61,8 @@
 
 #include "../../lib/rt64/src/contrib/stb/stb_image.h"
 
-const std::string version_string = "1.0.0";
+// The release tag without its "v": the updater (src/game/updater.cpp) compares it with the newest release.
+const std::string version_string = "1.7.2";
 
 template<typename... Ts>
 void exit_error(const char* str, Ts ...args) {
@@ -347,7 +351,49 @@ RspUcodeFunc* get_rsp_microcode(const OSTask* task) {
 }
 
 extern "C" void recomp_entrypoint(uint8_t * rdram, recomp_context * ctx);
+
+// A netplay client plays on the host's save (include/netplay.h).
+static void netplay_entrypoint(uint8_t* rdram, recomp_context* ctx) {
+    netplay::before_game_entry();
+    recomp_entrypoint(rdram, ctx);
+}
 gpr get_entrypoint_address();
+
+#ifdef _WIN32
+// Unattended test runs (tools/eightslots/crash_at.py names these offsets).
+static LONG WINAPI print_crash_stack(EXCEPTION_POINTERS* info) {
+    if (info->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    void* frames[32];
+    USHORT count = CaptureStackBackTrace(0, 32, frames, nullptr);
+    uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandle(nullptr));
+    fprintf(stderr, "CRASH code=%08lX at=%llX\n", info->ExceptionRecord->ExceptionCode,
+        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(info->ExceptionRecord->ExceptionAddress) - base));
+    for (USHORT i = 0; i < count; i++) {
+        fprintf(stderr, "FRAME %llX\n", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i]) - base));
+    }
+    fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+// Mods' hooks rebuild functions from this copy of the ROM; it needs the same patches as the recompiled
+// code or a hooked function would lose them. The game itself keeps reading the original ROM.
+static std::vector<uint8_t> apply_rom_patches(std::span<const uint8_t> rom) {
+    struct RomPatch { uint32_t offset; uint32_t word; };
+    static const RomPatch patches[] = {
+#include "../../tools/eightslots/generated/rom_patches.inc"
+    };
+    std::vector<uint8_t> patched(rom.begin(), rom.end());
+    for (const RomPatch& patch : patches) {
+        patched[patch.offset + 0] = patch.word >> 24;
+        patched[patch.offset + 1] = patch.word >> 16;
+        patched[patch.offset + 2] = patch.word >> 8;
+        patched[patch.offset + 3] = patch.word;
+    }
+    return patched;
+}
 
 // array of supported GameEntry objects
 std::vector<recomp::GameEntry> supported_games = {
@@ -357,9 +403,11 @@ std::vector<recomp::GameEntry> supported_games = {
         .game_id = u8"bm64_us",
         .mod_game_id = "bm64",
         .save_type = recomp::SaveType::AllowAll,
+        .decompression_routine = apply_rom_patches,
+        .has_compressed_code = true,
         .is_enabled = true,
         .entrypoint_address = get_entrypoint_address(),
-        .entrypoint = recomp_entrypoint,
+        .entrypoint = netplay_entrypoint,
     },
 };
 
@@ -419,7 +467,8 @@ bool preload_executable(PreloadContext& context) {
     wchar_t module_name[MAX_PATH];
     GetModuleFileNameW(NULL, module_name, MAX_PATH);
 
-    context.handle = CreateFileW(module_name, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    // FILE_SHARE_DELETE: the updater renames the running exe (src/game/updater.cpp).
+    context.handle = CreateFileW(module_name, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (context.handle == INVALID_HANDLE_VALUE) {
         fprintf(stderr, "Failed to load executable into memory!");
         context = {};
@@ -529,8 +578,13 @@ void reorder_texture_pack(recomp::mods::ModContext&) {
 #define REGISTER_FUNC(name) recomp::overlays::register_base_export(#name, name)
 
 int main(int argc, char** argv) {
-    (void)argc;
-    (void)argv;
+    restart::init(argc, argv);
+    updater::cleanup();
+#ifdef _WIN32
+    if (std::getenv("BM64_AUTOSTART") != nullptr) {
+        AddVectoredExceptionHandler(1, print_crash_stack);
+    }
+#endif
     recomp::Version project_version{};
     if (!recomp::Version::from_string(version_string, project_version)) {
         ultramodern::error_handling::message_box(("Invalid version string: " + version_string).c_str());
@@ -623,6 +677,13 @@ int main(int argc, char** argv) {
     REGISTER_FUNC(recomp_get_always_have_red_bombs);
     REGISTER_FUNC(recomp_get_infinite_credits);
     REGISTER_FUNC(recomp_get_infinite_lives);
+    REGISTER_FUNC(recomp_get_quick_start_battle);
+    REGISTER_FUNC(recomp_get_extra_pads);
+    REGISTER_FUNC(recomp_netplay_sync);
+    REGISTER_FUNC(recomp_netplay_rng_seed);
+    REGISTER_FUNC(recomp_level_frame);
+    REGISTER_FUNC(recomp_level_shape);
+    REGISTER_FUNC(recomp_save_extra_players);
     recompui::register_ui_exports();
     recomputil::register_data_api_exports();
 
@@ -630,6 +691,7 @@ int main(int argc, char** argv) {
     zelda64::register_patches();
     // recomputil::init_extended_actor_data();
     zelda64::load_config();
+    netplay::init_from_environment();
 
     recomp::rsp::callbacks_t rsp_callbacks{
         .get_rsp_microcode = get_rsp_microcode,

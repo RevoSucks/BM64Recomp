@@ -1,5 +1,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include "netplay.h"
+#include "level_editor.h"
+#include "restart.h"
 #include <SDL_video.h>
 #else
 #include <SDL2/SDL_video.h>
@@ -26,6 +29,11 @@
 #include "ui_mod_menu.h"
 #include "ui_mod_installer.h"
 #include "ui_renderer.h"
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+#include "librecomp/game.hpp"
+extern std::vector<recomp::GameEntry> supported_games;
 
 bool can_focus(Rml::Element* element) {
     return element->GetOwnerDocument() != nullptr && element->GetProperty(Rml::PropertyId::TabIndex)->Get<Rml::Style::TabIndex>() != Rml::Style::TabIndex::None;
@@ -160,6 +168,9 @@ class UIState {
     bool mouse_is_active_changed = false;
     std::unique_ptr<recompui::MenuController> launcher_menu_controller{};
     std::unique_ptr<recompui::MenuController> config_menu_controller{};
+    std::unique_ptr<recompui::MenuController> netplay_menu_controller{};
+    std::unique_ptr<recompui::MenuController> level_list_controller{};
+    std::unique_ptr<recompui::MenuController> level_hud_controller{};
     std::vector<ContextDetails> shown_contexts{};
 public:
     bool mouse_is_active_initialized = false;
@@ -183,6 +194,9 @@ public:
     UIState(SDL_Window* window, plume::RenderInterface* interface, plume::RenderDevice* device) {
         launcher_menu_controller = recompui::create_launcher_menu();
         config_menu_controller = recompui::create_config_menu();
+        netplay_menu_controller = recompui::create_netplay_menu();
+        level_list_controller = recompui::create_level_list_menu();
+        level_hud_controller = recompui::create_level_hud_menu();
 
         system_interface = std::make_unique<SystemInterface_SDL>();
         system_interface->SetWindow(window);
@@ -190,6 +204,9 @@ public:
 
         launcher_menu_controller->register_events(event_listener_instancer);
         config_menu_controller->register_events(event_listener_instancer);
+        netplay_menu_controller->register_events(event_listener_instancer);
+        level_list_controller->register_events(event_listener_instancer);
+        level_hud_controller->register_events(event_listener_instancer);
 
         Rml::SetSystemInterface(system_interface.get());
         Rml::SetRenderInterface(render_interface.get_rml_interface());
@@ -208,6 +225,9 @@ public:
         context = Rml::CreateContext("main", Rml::Vector2i(width, height));
         launcher_menu_controller->make_bindings(context);
         config_menu_controller->make_bindings(context);
+        netplay_menu_controller->make_bindings(context);
+        level_list_controller->make_bindings(context);
+        level_hud_controller->make_bindings(context);
 
         Rml::Debugger::Initialise(context);
         {
@@ -237,6 +257,9 @@ public:
         recompui::init_styling(zelda64::get_asset_path("recomp.rcss"));
         launcher_menu_controller->load_document();
         config_menu_controller->load_document();
+        netplay_menu_controller->load_document();
+        level_list_controller->load_document();
+        level_hud_controller->load_document();
         recompui::init_prompt_context();
     }
 
@@ -557,12 +580,38 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
         return;
     }
 
+    // Netplay: every PC starts the game when the host does.
+    if (netplay::take_start_request()) {
+        recompui::hide_all_contexts();
+    }
+
     // Return to the launcher if no menu is open and the game isn't started.
     if (!recompui::is_any_context_shown() && !ultramodern::is_game_started()) {
         recompui::show_context(recompui::get_launcher_context_id(), "");
+        // Unattended test runs (tools/eightslots): start the stored ROM without the launcher.
+        static bool autostarted = false;
+        // A reset (include/restart.h) goes straight into the game as well.
+        if (!autostarted && (std::getenv("BM64_AUTOSTART") != nullptr || restart::start_game_at_once()) &&
+            std::getenv("BM64_NETPLAY") == nullptr) {
+            autostarted = true;
+            std::setvbuf(stdout, nullptr, _IONBF, 0); // keeps the log of a run that crashes
+            recomp::start_game(supported_games[0].game_id);
+            recompui::hide_all_contexts();
+        }
     }
 
+    // Level editor session (include/level_editor.h): the HUD stays over the stage while no other page is open.
+    if (ultramodern::is_game_started() && levels::editor_session() && !recompui::is_any_context_shown()) {
+        recompui::show_context(recompui::get_level_hud_context_id(), "");
+    }
+
+    recompui::update_netplay_overlay();
+
     std::lock_guard lock{ ui_state_mutex };
+
+    recompui::update_netplay_menu();
+    recompui::update_launcher();
+    recompui::update_level_editor();
 
     SDL_Event cur_event{};
 
@@ -642,6 +691,9 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
             case SDL_EventType::SDL_KEYDOWN:
                 non_mouse_interacted = true;
                 kb_interacted = true;
+                if (cur_event.key.keysym.scancode == SDL_Scancode::SDL_SCANCODE_F6 && !cur_event.key.repeat && netplay::in_game()) {
+                    recompui::toggle_netplay_overlay();
+                }
                 if (cur_event.key.keysym.scancode == SDL_Scancode::SDL_SCANCODE_F8) {
                     if (zelda64::get_debug_mode_enabled()) {
                         Rml::Debugger::SetVisible(!Rml::Debugger::IsVisible());

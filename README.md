@@ -1,4 +1,47 @@
 # Bomberman 64: Recompiled
+## What this fork adds
+This is a fork of [RevoSucks/BM64Recomp](https://github.com/RevoSucks/BM64Recomp). Download it from the [Releases](https://github.com/Mayo0x0/BM64Recomp/releases) page.
+
+* **Up to 8 players in Battle mode**, humans or computer players. Players 5 to 8 are set up on a second Player Select page (move right past player 4) and play on controller ports 5 to 8. They are off until you turn them on; the game remembers your choice (`players.json`). Without start points from a level they start spread over the stage, each as far from the others as the stage allows. Includes an 8 player results screen and team battles with 4 teams.
+* **Online multiplayer (netplay)**: lockstep netplay over UDP, several players per PC, direct or through a relay server. See [Online Multiplayer (Netplay)](#online-multiplayer-netplay).
+* **Own level for every computer player**: each CPU plays at the level set for it. The original game used the level of the last started CPU for all of them.
+* **Level editor** for the battle stages: change the stage's shape (raise and lower tiles, holes, ramps), where blocks are (soft, hard, none, random), where players 1 to 8 start, which item a block holds and some rules, right in the stage with the mouse. Open it with *Level Editor* in the launcher. See [Level editor](#level-editor).
+* **Reset button** at the top of the in-game menu (Esc), also in netplay.
+* **Cheat "Unlock all Battle Stages"** (Settings, Cheats): all 10 battle stages in Stage Select. Without it you get the original 6 and the ones your save unlocked. It applies when you next enter the Battle menu.
+* **Several controllers**: one controller or keyboard per port, with rumble and controller pak / rumble pak per port (from [RevoSucks/BM64Recomp#17](https://github.com/RevoSucks/BM64Recomp/pull/17) and [#18](https://github.com/RevoSucks/BM64Recomp/pull/18)).
+* **Updates from this page**: at start the launcher looks for a new release here and shows *Update to v...* in the main menu; one click downloads and installs it and restarts the game (settings, saves and levels stay). Turn it off with *Settings, General, Check for Updates*; then *Check for updates* in the main menu looks only when you ask. Windows only.
+* **Quick Start - Battle Mode** (*Settings, General*, off by default): the game goes from the Hudson logo straight into the Battle menu, without the intro and the title screen. In netplay the host's setting counts for everyone.
+* **Battle mods** in `mods/` (also as `Mods.zip` in the release): *Greedy Trap Rising Water* and *Sudden Death Ghosts*.
+
+How the 8 player slots are made is described in [tools/eightslots/README.md](tools/eightslots/README.md).
+
+### Screenshots
+| | |
+|---|---|
+| ![8 players on Big Crossroads](docs/screenshots/battle_8_players.jpg)<br>8 players on *Big Crossroads* | ![Player Select page 2](docs/screenshots/player_select_page2.jpg)<br>Player Select, page 2: players 5 to 8 |
+| ![Results with 8 players](docs/screenshots/results_8_players.jpg)<br>Results screen with 8 players | ![Level editor](docs/screenshots/level_editor.jpg)<br>Level editor |
+| ![Level list](docs/screenshots/level_list.jpg)<br>Level list in the launcher | ![Netplay lobby](docs/screenshots/netplay_lobby.jpg)<br>Netplay lobby: connection and ping per player |
+| ![F6 ping overlay](docs/screenshots/netplay_f6.jpg)<br>Netplay in the game, **F6**: ping and connection | ![Disconnect notice](docs/screenshots/netplay_disconnect.jpg)<br>A player dropped out of the session |
+| ![Settings, General](docs/screenshots/settings_general.jpg)<br>Settings: *Check for Updates*, *Quick Start - Battle Mode* | ![Settings, Cheats](docs/screenshots/settings_cheats.jpg)<br>Cheats: *Unlock all Battle Stages* |
+| ![Mods](docs/screenshots/mods.jpg)<br>The two battle mods | ![Launcher](docs/screenshots/launcher.jpg)<br>Launcher with *Netplay* and *Level Editor* |
+
+### Level editor
+*Level Editor* in the launcher lists your levels. A level is based on one of the 10 battle stages; *Edit new level* or *Edit* starts the program again straight into that stage with the editor at the side:
+
+* **Left mouse button** paints the chosen tool onto the floor tile under the cursor (drag to paint more), the **right** one gives a tile back its stage's own state (with a shape tool: the whole column).
+* **Shape:** *Raise* and *Lower* move a tile's floor up or down one layer (a raised tile is a wall with a floor on top), *Hole* takes the tile away (bombers fall through), *Ramp* makes the floor a ramp up to the next layer in one of four directions, *Flat floor* turns a ramp back into floor. The cursor picks the highest floor under the mouse, so a raised tile is edited by pointing at its top; the status bar shows the layer. The stage model is rebuilt to match: the changed tiles get new floors and walls with the stage's own textures.
+* **Look:** the editor picks the textures of a changed tile from the nearest similar surface of the stage. To choose them yourself, click *Pick look* on any tile of the stage (a wall, a pillar, a floor tile), then paint it onto tiles with *Apply look*: they get that tile's top and sides. This works on unchanged floor tiles too. The right mouse button gives a tile the automatic look back.
+* **Tools:** soft block, hard block (a taller rock that explosions do not break), free floor (never a block), floor where a random soft block may fall (dark squares), start points 1 to 8, an item for a soft block (fire, bomb, heart, power bomb, skull, remote), mirroring left/right, front/back or four ways, undo and redo (Ctrl+Z, Ctrl+Y), save (Ctrl+S). The stage is drawn beside the editor's panel; **Tab** (or the panel's *Hide* button) hides the panel and gives the stage the whole window. The **mouse wheel** zooms in and out around the mouse, dragging with the **middle mouse button** moves the zoomed view, **0** or **Home** shows the whole stage again.
+* **Rules** per level: minutes, Sudden Death, ghosts, bombs and fire at the start, how many random soft blocks the game scatters.
+
+**Bigger stages:** a level may make a stage larger, out to the edges of the stage's grid. The battle camera then backs away to show all of it. [tools/levels/big_stage1.json](tools/levels/big_stage1.json) is an example: the first stage at twice its width and depth (the arena repeated in four quarters), made with [tools/levels/make_big_stage.py](tools/levels/make_big_stage.py). Copy it into your `levels` folder and set it active. Two more big stages come in the `levels` folder of the release, made with [tools/levels/make_cool_stages.py](tools/levels/make_cool_stages.py): *Big Crossroads* (stage 1: pillars and a raised cross with prizes) and *Big Labyrinth* (stage 8: a maze); set them active in the Level Editor. A round has room for 48 blocks, soft and hard ones from the level and the random ones together; the game lowers the random ones to fit.
+
+Levels are files in the `levels` folder of the app folder (next to the exe in portable mode). Set a level *Active* and it replaces its stage: pick that stage in the game and the level is played, one active level per stage. In netplay the host's active levels are sent to everyone with the save.
+
+Limits: changed tiles are drawn as plain blocks with the stage's textures, so decorations on them go and their shading can differ a little from the rest; moving parts of a stage stay as they are. Computer players have not been checked on ramps they would need to reach a raised area. On a bigger stage the ground outside the stage's own model stays black, and the top row can sit under the score display.
+
+---
+
 [Bomberman 64: Recompiled](https://github.com/RevoSucks/BM64Recomp) is a project that uses [N64: Recompiled](https://github.com/Mr-Wiseguy/N64Recomp) to **statically recompile** Bomberman 64 into a native port with many new features, enhancements, and extensive mod support. This project uses [RT64](https://github.com/rt64/rt64) as the rendering engine to provide some of these enhancements.
 
 ### **This repository and its releases do not contain game assets. The original game is required to build or run this project.**
@@ -11,6 +54,7 @@
   * [Easy-to-Use Menus](#easy-to-use-menus)
   * [High Framerate Support](#high-framerate-support)
   * [Widescreen and Ultrawide Support](#widescreen-and-ultrawide-support)
+  * [Online Multiplayer (Netplay)](#online-multiplayer-netplay)
   * [Additional Control Options](#additional-control-options)
   * [Low Input Lag](#low-input-lag)
   * [Instant Load Times](#instant-load-times)
@@ -59,6 +103,22 @@ Install community made mods and texture packs! Mods can change any part of the g
 
 If you're interested in making texture packs, check out [the RT64 documentation](https://github.com/rt64/rt64/blob/main/TEXTURE-PACKS.md).
 
+#### Online Multiplayer (Netplay)
+Play Battle mode with friends over the internet, up to 8 players in all. Every PC can bring several players: each port that is on in **Setup controls** is one player.
+
+1. One player clicks **Netplay** in the main menu and **Host**. The others enter the host's address and click **Join**.
+2. Once everyone is in the lobby, the host clicks **Start game**. All PCs start the game together; the host picks stage and rules in the game's own menus.
+
+The host's save, cheat settings and *Quick Start - Battle Mode* are used for the session; the others' own saves are not touched. Every PC must run the same build with the same mods.
+
+The host's UDP port (7777 by default) has to be reachable: forward it in the router, or play over a VPN such as Tailscale or ZeroTier. Without that, use a relay server: run `BM64NetplayRelay` (built with the game, or from `tools/netplay_relay`) on a machine everyone can reach, enter its address as **Relay server** when hosting, and give the others the room code it shows. With **Visible in the relay's room list: Yes** the room is also listed on the relay: a player who joins with the relay's address and an empty room code sees every listed room (host's name, players, lobby or in game) and joins one with a click. With **No** the room is only joined with its code. The room list needs the relay from this version or later; an older relay still relays, but lists nothing.
+
+Through a relay, every player also tries a direct connection to the host first (UDP hole punching, no port forwarding needed). The lobby shows each player's connection (**Direct** or **Relay**) and ping, and whether hole punching worked for everyone; a player whose router does not allow it stays on the relay. A direct connection that breaks during the game falls back to the relay by itself. Hole punching needs the relay and the game from this version or later. In the game, **F6** shows the ping to every player and their connection (F1 to F4 are taken by the renderer when its developer mode is on).
+
+The **Reset** button at the top of the in-game menu (Esc) restarts the game; in a session it restarts it on every PC, and everyone ends up in the main menu. If a player drops out during the game, everyone sees *&lt;name&gt; disconnected.*
+
+The game runs in lockstep: each PC waits for the others' inputs, so the slowest connection sets the pace. Every two seconds the PCs compare a hash of the game state, and a PC that went out of step copies the host's.
+
 #### Additional Control Options
 Customize your experience by setting your stick deadzone to your liking, as well as adjusting the Y axis inversion for aiming.
 
@@ -69,7 +129,7 @@ This project has been optimized to have as little input lag as possible, making 
 Saving and loading files, going from place to place, and pausing all happen in the blink of an eye thanks to the game running natively on modern hardware.
 
 #### Linux and Steam Deck Support
-A Linux binary is available for playing on most up-to-date distros, including on the Steam Deck.
+The project builds on Linux, including for the Steam Deck (see [BUILDING.md](BUILDING.md)). The releases of this fork are Windows only.
 
 ## FAQ
 

@@ -8,6 +8,8 @@
 #include "zelda_render.h"
 #include "zelda_sound.h"
 #include "zelda_cheats.h"
+#include "netplay.h"
+#include "level_editor.h"
 #include "librecomp/helpers.hpp"
 // #include "../patches/input.h"
 // #include "../patches/graphics.h"
@@ -168,31 +170,44 @@ extern "C" void recomp_get_film_grain_enabled(uint8_t* rdram, recomp_context* ct
 }
 
 extern "C" void recomp_get_moonjump(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_moonjump()));
+    _return(ctx, netplay::cheat(0, static_cast<int>(zelda64::get_moonjump())));
 }
 
 extern "C" void recomp_get_always_max_bomb(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_always_max_bomb()));
+    _return(ctx, netplay::cheat(1, static_cast<int>(zelda64::get_always_max_bomb())));
 }
 
 extern "C" void recomp_get_always_max_fire(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_always_max_fire()));
+    _return(ctx, netplay::cheat(2, static_cast<int>(zelda64::get_always_max_fire())));
 }
 
 extern "C" void recomp_get_always_have_remote_bombs(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_always_have_remote_bombs()));
+    _return(ctx, netplay::cheat(3, static_cast<int>(zelda64::get_always_have_remote_bombs())));
 }
 
 extern "C" void recomp_get_always_have_red_bombs(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_always_have_red_bombs()));
+    _return(ctx, netplay::cheat(4, static_cast<int>(zelda64::get_always_have_red_bombs())));
 }
 
 extern "C" void recomp_get_infinite_credits(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_infinite_credits()));
+    _return(ctx, netplay::cheat(5, static_cast<int>(zelda64::get_infinite_credits())));
+}
+
+extern "C" void recomp_get_quick_start_battle(uint8_t* rdram, recomp_context* ctx) {
+    // In netplay every PC boots the way the host's setting says.
+    _return(ctx, netplay::cheat(8, static_cast<int>(zelda64::get_quick_start_battle_mode() == zelda64::GenericOnOffOption::On)));
 }
 
 extern "C" void recomp_get_infinite_lives(uint8_t* rdram, recomp_context* ctx) {
-    _return(ctx, static_cast<int>(zelda64::get_infinite_lives()));
+    _return(ctx, netplay::cheat(6, static_cast<int>(zelda64::get_infinite_lives())));
+}
+
+// Stage Select (func_ovl3_3_8004386C, gen_patches.py HOOKS) after it worked out its last stage from the save
+// (5, 7 or 9 in its stack frame at + 0x104): the Unlock all Battle Stages cheat makes it 9.
+extern "C" void recomp_unlock_all_stages(uint8_t* rdram, recomp_context* ctx) {
+    if (netplay::cheat(7, static_cast<int>(zelda64::get_unlock_all_stages())) == static_cast<int>(zelda64::GenericOnOffOption::On)) {
+        *(int32_t*)(rdram + ((uint32_t)(ctx->r29 + 0x104) - 0x80000000u)) = 9;
+    }
 }
 
 extern "C" void recomp_load_overlays(uint8_t * rdram, recomp_context * ctx) {
@@ -282,6 +297,60 @@ extern "C" void bzero_recomp(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < size; i++) {
         ptr[i] = 0;
     }
+}
+
+// Players 5 to 8 (patches/eightslots.c): the game polls only 4 controllers, so ports 4 to 7 are read here into
+// pads[0..3] (OSContPad: buttons, stick x, stick y, error) at a0. Returns a bit per port that answered.
+extern "C" void recomp_get_extra_pads(uint8_t* rdram, recomp_context* ctx) {
+    PTR(void) pads = _arg<0, PTR(void)>(rdram, ctx);
+    int32_t answered = 0;
+    for (int i = 0; i < 4; i++) {
+        uint16_t buttons = 0;
+        float x = 0.0f;
+        float y = 0.0f;
+        if (recomp::get_n64_input(4 + i, &buttons, &x, &y)) {
+            answered |= 1 << i;
+            MEM_H(6 * i + 0, pads) = buttons;
+            MEM_B(6 * i + 2, pads) = (int8_t)(127 * x);
+            MEM_B(6 * i + 3, pads) = (int8_t)(127 * y);
+            MEM_B(6 * i + 4, pads) = 0;
+        }
+    }
+    _return(ctx, answered);
+}
+
+// Netplay: syncs this poll's pads with the other PCs (include/netplay.h). Returns the slots in use, or -1 offline.
+extern "C" void recomp_netplay_sync(uint8_t* rdram, recomp_context* ctx) {
+    _return(ctx, netplay::sync_pads(rdram, (int32_t)ctx->r4));
+}
+
+// Custom levels (include/level_editor.h): copies new level data into RDRAM, at every controller poll.
+extern "C" void recomp_level_frame(uint8_t* rdram, recomp_context* ctx) {
+    levels::game_frame(rdram);
+}
+
+// Players 5 to 8 as chosen in Player Select (patches/eightslots.c): 12 words, kept in players.json.
+extern "C" void recomp_save_extra_players(uint8_t* rdram, recomp_context* ctx) {
+    int32_t values[12];
+    uint32_t at = (uint32_t)ctx->r4;
+    for (int i = 0; i < 12; i++) values[i] = *(int32_t*)(rdram + ((at + i * 4) - 0x80000000u));
+    levels::save_extra_players(values);
+}
+
+// Custom levels: rebuilds the stage model to the grid's shape (patches/level.c, after the blocks and in the editor).
+extern "C" void recomp_level_shape(uint8_t* rdram, recomp_context* ctx) {
+    levels::build_shape(rdram);
+}
+
+// Netplay: called from the toml hooks at the start of the random number functions (gen_patches.py).
+extern "C" void recomp_netplay_trace_rng(uint8_t* rdram, recomp_context* ctx) {
+    // The recompiler does not keep return addresses: sp and a0 tell the callers apart.
+    netplay::trace_rng((uint32_t)ctx->r29, (uint32_t)ctx->r4, (uint32_t)MEM_W(0, (gpr)(int32_t)0x802ACFE0));
+}
+
+// Netplay: the seed for the game's random numbers, the same on every PC of a session.
+extern "C" void recomp_netplay_rng_seed(uint8_t* rdram, recomp_context* ctx) {
+    _return(ctx, netplay::rng_seed((int32_t)ctx->r4));
 }
 
 // Unimplemented stubs

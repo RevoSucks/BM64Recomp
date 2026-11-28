@@ -23,6 +23,20 @@ endif()
 
 if (APPLE)
     enable_language(OBJC OBJCXX)
+
+    execute_process(
+        COMMAND /usr/bin/python3 -c "import macholib"
+        RESULT_VARIABLE MACHOLIB_IMPORT_RESULT
+        OUTPUT_QUIET
+        ERROR_QUIET
+    )
+    if (NOT MACHOLIB_IMPORT_RESULT EQUAL 0)
+        message(WARNING
+            "Python package 'macholib' was not found for /usr/bin/python3. "
+            "The custom macOS linker wrapper at .github/macos/ld64 will fail at link time without it. "
+            "Install it with: python3 -m pip install --user macholib"
+        )
+    endif()
 endif()
 
 if (CMAKE_SYSTEM_NAME MATCHES "Linux")
@@ -60,6 +74,29 @@ SET(RMLUI_SVG_PLUGIN ON CACHE BOOL "" FORCE)
 SET(RMLUI_TESTS_ENABLED OFF CACHE BOOL "" FORCE)
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/RmlUi)
 target_compile_definitions(rmlui_core PRIVATE LUNASVG_BUILD_STATIC)
+
+# Apply controller pak patch to N64ModernRuntime if not already applied.
+# Source: https://github.com/gcsmith/N64ModernRuntime/tree/controller_pak
+execute_process(
+    COMMAND git apply --check ${CMAKE_SOURCE_DIR}/patches/n64modernruntime-controller-pak.patch
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime
+    RESULT_VARIABLE PATCH_CHECK_RESULT
+    OUTPUT_QUIET
+    ERROR_QUIET
+)
+if (PATCH_CHECK_RESULT EQUAL 0)
+    execute_process(
+        COMMAND git apply ${CMAKE_SOURCE_DIR}/patches/n64modernruntime-controller-pak.patch
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime
+        RESULT_VARIABLE PATCH_APPLY_RESULT
+    )
+    if (NOT PATCH_APPLY_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to apply N64ModernRuntime controller pak patch")
+    endif()
+    message(STATUS "Applied N64ModernRuntime controller pak patch")
+else()
+    message(STATUS "N64ModernRuntime controller pak patch already applied (or conflicts exist)")
+endif()
 
 add_subdirectory(${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime)
 
@@ -113,12 +150,43 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/RecompiledPatches/patches.c PROP
 
 # Build patches elf
 if(NOT DEFINED PATCHES_C_COMPILER)
-    set(PATCHES_C_COMPILER clang)
+    if (APPLE)
+        if (EXISTS "/opt/local/bin/clang-mp-18")
+            set(PATCHES_C_COMPILER "/opt/local/bin/clang-mp-18")
+        elseif (EXISTS "/opt/homebrew/opt/llvm/bin/clang")
+            set(PATCHES_C_COMPILER "/opt/homebrew/opt/llvm/bin/clang")
+        elseif (EXISTS "/usr/local/opt/llvm/bin/clang")
+            set(PATCHES_C_COMPILER "/usr/local/opt/llvm/bin/clang")
+        else()
+            set(PATCHES_C_COMPILER clang)
+        endif()
+    else()
+        set(PATCHES_C_COMPILER clang)
+    endif()
 endif()
 
 if(NOT DEFINED PATCHES_LD)
-    set(PATCHES_LD ld.lld)
+    if (APPLE)
+        if (EXISTS "/opt/local/bin/ld.lld-mp-18")
+            set(PATCHES_LD "/opt/local/bin/ld.lld-mp-18")
+        elseif (EXISTS "/opt/homebrew/opt/lld/bin/ld.lld")
+            set(PATCHES_LD "/opt/homebrew/opt/lld/bin/ld.lld")
+        elseif (EXISTS "/opt/homebrew/opt/llvm/bin/ld.lld")
+            set(PATCHES_LD "/opt/homebrew/opt/llvm/bin/ld.lld")
+        elseif (EXISTS "/usr/local/opt/lld/bin/ld.lld")
+            set(PATCHES_LD "/usr/local/opt/lld/bin/ld.lld")
+        elseif (EXISTS "/usr/local/opt/llvm/bin/ld.lld")
+            set(PATCHES_LD "/usr/local/opt/llvm/bin/ld.lld")
+        else()
+            set(PATCHES_LD ld.lld)
+        endif()
+    else()
+        set(PATCHES_LD ld.lld)
+    endif()
 endif()
+
+message(STATUS "PATCHES_C_COMPILER = ${PATCHES_C_COMPILER}")
+message(STATUS "PATCHES_LD = ${PATCHES_LD}")
 
 add_custom_target(PatchesBin
     COMMAND ${CMAKE_COMMAND} -E env CC=${PATCHES_C_COMPILER} LD=${PATCHES_LD} make
@@ -161,6 +229,11 @@ set (SOURCES
     ${CMAKE_SOURCE_DIR}/src/game/debug.cpp
     ${CMAKE_SOURCE_DIR}/src/game/quicksaving.cpp
     ${CMAKE_SOURCE_DIR}/src/game/recomp_api.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/netplay.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/updater.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/level_editor.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/level_shape.cpp
+    ${CMAKE_SOURCE_DIR}/src/game/restart.cpp
     ${CMAKE_SOURCE_DIR}/src/game/recomp_actor_api.cpp
     ${CMAKE_SOURCE_DIR}/src/game/recomp_data_api.cpp
     ${CMAKE_SOURCE_DIR}/src/game/rom_decompression.cpp
@@ -170,6 +243,8 @@ set (SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/ui_renderer.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ui_state.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ui_launcher.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/ui_netplay.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/ui_level_editor.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ui_config.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ui_prompt.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/ui_config_sub_menu.cpp
@@ -295,7 +370,7 @@ if (WIN32)
     )
 
     target_sources(BM64Recompiled PRIVATE ${CMAKE_SOURCE_DIR}/icons/app.rc)
-    target_link_libraries(BM64Recompiled PRIVATE SDL2 Winmm.lib)
+    target_link_libraries(BM64Recompiled PRIVATE SDL2 Winmm.lib ws2_32 winhttp)
 endif()
 
 if (APPLE)
@@ -424,3 +499,9 @@ target_sources(BM64Recompiled PRIVATE ${GENERATED_NRM_SOURCES})
 target_sources(BM64Recompiled PRIVATE ${SOURCES})
 
 set_property(TARGET BM64Recompiled PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
+# Netplay relay (tools/netplay_relay): a small UDP server for PCs that cannot reach the host directly.
+add_executable(BM64NetplayRelay ${CMAKE_SOURCE_DIR}/tools/netplay_relay/relay.cpp)
+if (WIN32)
+    target_link_libraries(BM64NetplayRelay PRIVATE ws2_32)
+endif()

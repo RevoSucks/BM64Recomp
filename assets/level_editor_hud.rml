@@ -1,0 +1,137 @@
+<rml>
+	<head>
+		<title>Level Editor HUD</title>
+		<link type="text/rcss" href="rml.rcss"/>
+		<link type="text/rcss" href="recomp.rcss"/>
+		<style>
+			body { width: 100%; height: 100%; background-color: transparent; }
+			div#window { width: 100%; height: 100%; background-color: transparent; border-width: 0dp; }
+			.view { position: absolute; left: 0; top: 0; right: 0; bottom: 0; tab-index: auto; focus: auto; nav: none; }
+			.label { position: absolute; font-size: 22dp; font-weight: bold; pointer-events: none; margin-left: -10dp; margin-top: -34dp;
+				font-effect: outline(2dp #000000); }
+			.status { position: absolute; left: 16dp; bottom: 12dp; right: 400dp; font-size: 18dp; padding: 6dp 12dp;
+				background-color: #000000a0; border-radius: 6dp; pointer-events: none; }
+			.panel { position: absolute; right: 0; top: 0; bottom: 0; width: 380dp; padding: 14dp 16dp; box-sizing: border-box;
+				background-color: #000000c8; overflow-y: auto; }
+			.title { font-size: 26dp; margin-bottom: 6dp; }
+			.heading { font-size: 16dp; color: #ffffffaa; margin-top: 12dp; margin-bottom: 4dp; }
+			.name { width: 100%; height: 34dp; padding: 4dp 10dp; font-size: 18dp; color: #ffffff; box-sizing: border-box;
+				background-color: #ffffff1a; border-width: 1dp; border-color: #ffffff40; border-radius: 6dp; }
+			.tools { display: flex; flex-direction: row; flex-wrap: wrap; }
+			.tool { font-size: 15dp; padding: 5dp 9dp; margin: 2dp; border-width: 1dp; border-color: #ffffff40; border-radius: 6dp;
+				background-color: #ffffff12; }
+			.tool:hover { background-color: #ffffff2c; }
+			.tool--selected { background-color: #ffd04070; border-color: #ffd040; }
+			.tool--off { color: #ffffff50; }
+			.slot { width: 30dp; text-align: center; padding: 5dp 0dp; font-weight: bold; }
+			.rule { display: flex; flex-direction: row; align-items: center; font-size: 15dp; margin-bottom: 3dp; }
+			.rule__name { flex: 1 1 auto; }
+			.rule__value { width: 80dp; text-align: center; }
+			.rule .tool { width: 22dp; text-align: center; }
+			.message { font-size: 15dp; color: #a0ffa0; margin-top: 8dp; }
+			.hint { font-size: 13dp; color: #ffffff88; margin-top: 10dp; }
+			.status--wide { right: 16dp; }
+			.panel--hidden { display: none; }
+			.title-row { display: flex; flex-direction: row; align-items: center; }
+			.title-row .title { flex: 1 1 auto; }
+			.show-panel { position: absolute; right: 12dp; top: 12dp; font-size: 15dp; padding: 5dp 9dp; border-width: 1dp;
+				border-color: #ffffff40; border-radius: 6dp; background-color: #000000c8; }
+			.show-panel:hover { background-color: #303030e0; }
+		</style>
+	</head>
+	<body onkeydown="hud_key" onmouseup="hud_view_up">
+		<div id="window" data-model="level_hud_model">
+			<div class="view" id="hud_view" onkeydown="hud_key" onmousemove="hud_view_move" onmousedown="hud_view_down" onmouseup="hud_view_up" onmouseout="hud_view_out" onmousescroll="hud_view_scroll"></div>
+			<div class="label" data-for="l : hud_labels" data-style-left="l.left" data-style-top="l.top" data-style-color="l.color">{{l.text}}</div>
+			<div class="status" data-class-status--wide="hud_panel_hidden">{{hud_status}}</div>
+			<div class="show-panel" data-if="hud_panel_hidden" onclick="hud_toggle_panel">Show panel (Tab)</div>
+			<div class="panel" id="panel" data-class-panel--hidden="hud_panel_hidden">
+				<div class="title-row">
+					<div class="title">Level Editor</div>
+					<div class="tool" onclick="hud_toggle_panel">Hide (Tab)</div>
+				</div>
+				<input class="name" type="text" maxlength="40" data-value="hud_name" data-event-change="hud_name_changed()"/>
+
+				<div class="heading">Tile</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_tool == 2" data-event-click="hud_set_tool(2)">Soft block</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 3" data-event-click="hud_set_tool(3)">Hard block</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 0" data-event-click="hud_set_tool(0)">Free floor</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 1" data-event-click="hud_set_tool(1)">Random block allowed</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 6" data-event-click="hud_set_tool(6)">Original</div>
+				</div>
+
+				<div class="heading">Shape</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_tool == 7" data-event-click="hud_set_tool(7)">Raise</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 8" data-event-click="hud_set_tool(8)">Lower</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 11" data-event-click="hud_set_tool(11)">Hole</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 10" data-event-click="hud_set_tool(10)">Flat floor</div>
+				</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 4" data-event-click="hud_set_tool(9, 4)">Ramp back</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 3" data-event-click="hud_set_tool(9, 3)">front</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 6" data-event-click="hud_set_tool(9, 6)">left</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 5" data-event-click="hud_set_tool(9, 5)">right</div>
+				</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_tool == 12" data-event-click="hud_set_tool(12)">Pick look</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 13" data-event-click="hud_set_tool(13)">Apply look</div>
+				</div>
+
+				<div class="heading">Start point</div>
+				<div class="tools">
+					<div class="tool slot" style="color: #ffffff;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 0" data-event-click="hud_set_tool(4, 0)">1</div>
+					<div class="tool slot" style="color: #909090;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 1" data-event-click="hud_set_tool(4, 1)">2</div>
+					<div class="tool slot" style="color: #ff6060;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 2" data-event-click="hud_set_tool(4, 2)">3</div>
+					<div class="tool slot" style="color: #6090ff;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 3" data-event-click="hud_set_tool(4, 3)">4</div>
+					<div class="tool slot" style="color: #60e070;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 4" data-event-click="hud_set_tool(4, 4)">5</div>
+					<div class="tool slot" style="color: #ffe060;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 5" data-event-click="hud_set_tool(4, 5)">6</div>
+					<div class="tool slot" style="color: #c070ff;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 6" data-event-click="hud_set_tool(4, 6)">7</div>
+					<div class="tool slot" style="color: #ffa040;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 7" data-event-click="hud_set_tool(4, 7)">8</div>
+				</div>
+
+				<div class="heading">Item in soft block</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 0" data-event-click="hud_set_tool(5, 0)">Fire</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 1" data-event-click="hud_set_tool(5, 1)">Bomb</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 2" data-event-click="hud_set_tool(5, 2)">Heart</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 4" data-event-click="hud_set_tool(5, 4)">Power Bomb</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 5" data-event-click="hud_set_tool(5, 5)">Skull</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 6" data-event-click="hud_set_tool(5, 6)">Remote</div>
+				</div>
+
+				<div class="heading">Mirror</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--selected="hud_symmetry == 0" data-event-click="hud_set_symmetry(0)">Off</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 1" data-event-click="hud_set_symmetry(1)">Left/Right</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 2" data-event-click="hud_set_symmetry(2)">Front/Back</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 3" data-event-click="hud_set_symmetry(3)">Four ways</div>
+				</div>
+
+				<div class="heading">Edit</div>
+				<div class="tools">
+					<div class="tool" data-class-tool--off="!hud_can_undo" onclick="hud_undo">Undo</div>
+					<div class="tool" data-class-tool--off="!hud_can_redo" onclick="hud_redo">Redo</div>
+				</div>
+
+				<div class="heading">Rules</div>
+				<div class="rule" data-for="r, i : hud_rules">
+					<div class="rule__name">{{r.name}}</div>
+					<div class="tool" data-event-click="hud_rule(i, -1)">-</div>
+					<div class="rule__value">{{r.value}}</div>
+					<div class="tool" data-event-click="hud_rule(i, 1)">+</div>
+				</div>
+
+				<div class="heading">Level</div>
+				<div class="tools">
+					<div class="tool" onclick="hud_save">Save{{hud_dirty ? ' *' : ''}}</div>
+					<div class="tool" onclick="hud_save_quit">Save and quit</div>
+					<div class="tool" onclick="hud_quit">Quit</div>
+				</div>
+				<div class="message">{{hud_message}}</div>
+				<div class="hint">Left mouse button sets (drag to paint), right restores the stage's tile (with shape tools the whole column). A ramp rises from its tile to the next layer up. Pick look: click a tile of the stage; Apply look gives other tiles its top and sides (right: automatic again). Ctrl+Z / Ctrl+Y: undo / redo, Ctrl+S: save. Tab: hide and show the panel. Mouse wheel: zoom, drag with the middle button: pan, 0 or Home: whole stage. Yellow: cursor, dark: a random block can appear there, coloured: start points and items.</div>
+			</div>
+		</div>
+	</body>
+</rml>

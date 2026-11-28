@@ -5,7 +5,7 @@
 #include "zelda_support.h"
 #include "zelda_cheats.h"
 #include "ultramodern/config.hpp"
-#include "librecomp/files.hpp"
+#include "ultramodern/files.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -210,7 +210,7 @@ bool read_json_with_backups(const std::filesystem::path& path, nlohmann::json& j
     }
 
     // Try reading and parsing the backup file.
-    if (read_json(recomp::open_input_backup_file(path), json_out)) {
+    if (read_json(ultramodern::open_input_backup_file(path), json_out)) {
         return true;
     }
 
@@ -220,14 +220,14 @@ bool read_json_with_backups(const std::filesystem::path& path, nlohmann::json& j
 
 bool save_json_with_backups(const std::filesystem::path& path, const nlohmann::json& json_data) {
     {
-        std::ofstream output_file = recomp::open_output_file_with_backup(path);
+        std::ofstream output_file = ultramodern::open_output_file_with_backup(path);
         if (!output_file.good()) {
             return false;
         }
 
         output_file << std::setw(4) << json_data;
     }
-    return recomp::finalize_output_file_with_backup(path);
+    return ultramodern::finalize_output_file_with_backup(path);
 }
 
 bool save_general_config(const std::filesystem::path& path) {
@@ -244,6 +244,8 @@ bool save_general_config(const std::filesystem::path& path) {
     config_json["invert_y_axis_mode"] = zelda64::get_invert_y_axis_mode();
     config_json["analog_camera_invert_mode"] = zelda64::get_analog_camera_invert_mode();
     config_json["debug_mode"] = zelda64::get_debug_mode_enabled();
+    config_json["update_check_mode"] = zelda64::get_update_check_mode();
+    config_json["quick_start_battle_mode"] = zelda64::get_quick_start_battle_mode();
 
     return save_json_with_backups(path, config_json);
 }
@@ -260,6 +262,8 @@ void set_general_settings_from_json(const nlohmann::json& config_json) {
     zelda64::set_invert_y_axis_mode(from_or_default(config_json, "invert_y_axis_mode", zelda64::AimInvertMode::On));
     zelda64::set_analog_camera_invert_mode(from_or_default(config_json, "analog_camera_invert_mode", zelda64::AimInvertMode::On));
     zelda64::set_debug_mode_enabled(from_or_default(config_json, "debug_mode", false));
+    zelda64::set_update_check_mode(from_or_default(config_json, "update_check_mode", zelda64::GenericOnOffOption::On));
+    zelda64::set_quick_start_battle_mode(from_or_default(config_json, "quick_start_battle_mode", zelda64::GenericOnOffOption::Off));
 }
 
 bool load_general_config(const std::filesystem::path& path) {
@@ -272,72 +276,91 @@ bool load_general_config(const std::filesystem::path& path) {
     return true;
 }
 
-void assign_mapping(recomp::InputDevice device, recomp::GameInput input, const std::vector<recomp::InputField>& value) {
+void assign_mapping(recomp::InputDevice device, recomp::GameInput input, const std::vector<recomp::InputField>& value, int port = 0) {
     for (size_t binding_index = 0; binding_index < std::min(value.size(), recomp::bindings_per_input); binding_index++) {
-        recomp::set_input_binding(input, binding_index, device, value[binding_index]);
+        recomp::set_input_binding(input, binding_index, device, value[binding_index], port);
     }
 };
 
 // same as assign_mapping, except will clear unassigned bindings if not in value
-void assign_mapping_complete(recomp::InputDevice device, recomp::GameInput input, const std::vector<recomp::InputField>& value) {
+void assign_mapping_complete(recomp::InputDevice device, recomp::GameInput input, const std::vector<recomp::InputField>& value, int port = 0) {
     for (size_t binding_index = 0; binding_index < recomp::bindings_per_input; binding_index++) {
         if (binding_index >= value.size()) {
-            recomp::set_input_binding(input, binding_index, device, recomp::InputField{});
+            recomp::set_input_binding(input, binding_index, device, recomp::InputField{}, port);
         } else {
-            recomp::set_input_binding(input, binding_index, device, value[binding_index]);
+            recomp::set_input_binding(input, binding_index, device, value[binding_index], port);
         }
     }
 };
 
-void assign_all_mappings(recomp::InputDevice device, const recomp::DefaultN64Mappings& values) {
-    assign_mapping_complete(device, recomp::GameInput::A, values.a);
-    assign_mapping_complete(device, recomp::GameInput::B, values.b);
-    assign_mapping_complete(device, recomp::GameInput::Z, values.z);
-    assign_mapping_complete(device, recomp::GameInput::START, values.start);
-    assign_mapping_complete(device, recomp::GameInput::DPAD_UP, values.dpad_up);
-    assign_mapping_complete(device, recomp::GameInput::DPAD_DOWN, values.dpad_down);
-    assign_mapping_complete(device, recomp::GameInput::DPAD_LEFT, values.dpad_left);
-    assign_mapping_complete(device, recomp::GameInput::DPAD_RIGHT, values.dpad_right);
-    assign_mapping_complete(device, recomp::GameInput::L, values.l);
-    assign_mapping_complete(device, recomp::GameInput::R, values.r);
-    assign_mapping_complete(device, recomp::GameInput::C_UP, values.c_up);
-    assign_mapping_complete(device, recomp::GameInput::C_DOWN, values.c_down);
-    assign_mapping_complete(device, recomp::GameInput::C_LEFT, values.c_left);
-    assign_mapping_complete(device, recomp::GameInput::C_RIGHT, values.c_right);
+void assign_all_mappings(recomp::InputDevice device, const recomp::DefaultN64Mappings& values, int port = 0) {
+    assign_mapping_complete(device, recomp::GameInput::A, values.a, port);
+    assign_mapping_complete(device, recomp::GameInput::B, values.b, port);
+    assign_mapping_complete(device, recomp::GameInput::Z, values.z, port);
+    assign_mapping_complete(device, recomp::GameInput::START, values.start, port);
+    assign_mapping_complete(device, recomp::GameInput::DPAD_UP, values.dpad_up, port);
+    assign_mapping_complete(device, recomp::GameInput::DPAD_DOWN, values.dpad_down, port);
+    assign_mapping_complete(device, recomp::GameInput::DPAD_LEFT, values.dpad_left, port);
+    assign_mapping_complete(device, recomp::GameInput::DPAD_RIGHT, values.dpad_right, port);
+    assign_mapping_complete(device, recomp::GameInput::L, values.l, port);
+    assign_mapping_complete(device, recomp::GameInput::R, values.r, port);
+    assign_mapping_complete(device, recomp::GameInput::C_UP, values.c_up, port);
+    assign_mapping_complete(device, recomp::GameInput::C_DOWN, values.c_down, port);
+    assign_mapping_complete(device, recomp::GameInput::C_LEFT, values.c_left, port);
+    assign_mapping_complete(device, recomp::GameInput::C_RIGHT, values.c_right, port);
 
-    assign_mapping_complete(device, recomp::GameInput::X_AXIS_NEG, values.analog_left);
-    assign_mapping_complete(device, recomp::GameInput::X_AXIS_POS, values.analog_right);
-    assign_mapping_complete(device, recomp::GameInput::Y_AXIS_NEG, values.analog_down);
-    assign_mapping_complete(device, recomp::GameInput::Y_AXIS_POS, values.analog_up);
+    assign_mapping_complete(device, recomp::GameInput::X_AXIS_NEG, values.analog_left, port);
+    assign_mapping_complete(device, recomp::GameInput::X_AXIS_POS, values.analog_right, port);
+    assign_mapping_complete(device, recomp::GameInput::Y_AXIS_NEG, values.analog_down, port);
+    assign_mapping_complete(device, recomp::GameInput::Y_AXIS_POS, values.analog_up, port);
 
-    assign_mapping_complete(device, recomp::GameInput::TOGGLE_MENU, values.toggle_menu);
-    assign_mapping_complete(device, recomp::GameInput::ACCEPT_MENU, values.accept_menu);
-    assign_mapping_complete(device, recomp::GameInput::APPLY_MENU, values.apply_menu);
+    assign_mapping_complete(device, recomp::GameInput::TOGGLE_MENU, values.toggle_menu, port);
+    assign_mapping_complete(device, recomp::GameInput::ACCEPT_MENU, values.accept_menu, port);
+    assign_mapping_complete(device, recomp::GameInput::APPLY_MENU, values.apply_menu, port);
 };
 
 void zelda64::reset_input_bindings() {
-    assign_all_mappings(recomp::InputDevice::Keyboard, recomp::default_n64_keyboard_mappings);
-    assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings);
+    for (int p = 0; p < recomp::max_ports; p++) {
+        reset_input_bindings(p);
+    }
+}
+
+void zelda64::reset_input_bindings(int port) {
+    assign_all_mappings(recomp::InputDevice::Keyboard, recomp::get_default_keyboard_mappings_for_port(port), port);
+    assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings, port);
 }
 
 void zelda64::reset_cont_input_bindings() {
-    assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings);
+    reset_cont_input_bindings(0);
+}
+
+void zelda64::reset_cont_input_bindings(int port) {
+    assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings, port);
 }
 
 void zelda64::reset_kb_input_bindings() {
-    assign_all_mappings(recomp::InputDevice::Keyboard, recomp::default_n64_keyboard_mappings);
+    reset_kb_input_bindings(0);
+}
+
+void zelda64::reset_kb_input_bindings(int port) {
+    assign_all_mappings(recomp::InputDevice::Keyboard, recomp::get_default_keyboard_mappings_for_port(port), port);
 }
 
 void zelda64::reset_single_input_binding(recomp::InputDevice device, recomp::GameInput input) {
+    reset_single_input_binding(device, input, 0);
+}
+
+void zelda64::reset_single_input_binding(recomp::InputDevice device, recomp::GameInput input, int port) {
     assign_mapping_complete(
         device,
         input,
         recomp::get_default_mapping_for_input(
             device == recomp::InputDevice::Keyboard ?
-                recomp::default_n64_keyboard_mappings :
+                recomp::get_default_keyboard_mappings_for_port(port) :
                 recomp::default_n64_controller_mappings,
             input
-        )
+        ),
+        port
     );
 }
 
@@ -374,32 +397,44 @@ bool load_graphics_config(const std::filesystem::path& path) {
     return true;
 }
 
-void add_input_bindings(nlohmann::json& out, recomp::GameInput input, recomp::InputDevice device) {
+void add_input_bindings(nlohmann::json& out, recomp::GameInput input, recomp::InputDevice device, int port = 0) {
     const std::string& input_name = recomp::get_input_enum_name(input);
     nlohmann::json& out_array = out[input_name];
     out_array = nlohmann::json::array();
     for (size_t binding_index = 0; binding_index < recomp::bindings_per_input; binding_index++) {
-        out_array[binding_index] = recomp::get_input_binding(input, binding_index, device);
+        out_array[binding_index] = recomp::get_input_binding(input, binding_index, device, port);
     }
 };
 
 bool save_controls_config(const std::filesystem::path& path) {
     nlohmann::json config_json{};
 
-    config_json["keyboard"] = {};
-    config_json["controller"] = {};
+    nlohmann::json ports_array = nlohmann::json::array();
+    for (int p = 0; p < recomp::max_ports; p++) {
+        nlohmann::json port_json{};
 
-    for (size_t i = 0; i < recomp::get_num_inputs(); i++) {
-        recomp::GameInput cur_input = static_cast<recomp::GameInput>(i);
+        // Save mode and pak type
+        recomp::to_json(port_json["mode"], recomp::get_port_mode(p));
+        recomp::to_json(port_json["pak_type"], recomp::get_port_pak_type(p));
 
-        add_input_bindings(config_json["keyboard"], cur_input, recomp::InputDevice::Keyboard);
-        add_input_bindings(config_json["controller"], cur_input, recomp::InputDevice::Controller);
+        // Save bindings
+        port_json["keyboard"] = {};
+        port_json["controller"] = {};
+
+        for (size_t i = 0; i < recomp::get_num_inputs(); i++) {
+            recomp::GameInput cur_input = static_cast<recomp::GameInput>(i);
+            add_input_bindings(port_json["keyboard"], cur_input, recomp::InputDevice::Keyboard, p);
+            add_input_bindings(port_json["controller"], cur_input, recomp::InputDevice::Controller, p);
+        }
+
+        ports_array.push_back(port_json);
     }
 
+    config_json["ports"] = ports_array;
     return save_json_with_backups(path, config_json);
 }
 
-bool load_input_device_from_json(const nlohmann::json& config_json, recomp::InputDevice device, const std::string& key) {
+bool load_input_device_from_json(const nlohmann::json& config_json, recomp::InputDevice device, const std::string& key, int port) {
     // Check if the json object for the given key exists.
     auto find_it = config_json.find(key);
     if (find_it == config_json.end()) {
@@ -407,6 +442,10 @@ bool load_input_device_from_json(const nlohmann::json& config_json, recomp::Inpu
     }
 
     const nlohmann::json& mappings_json = *find_it;
+
+    const recomp::DefaultN64Mappings& defaults = (device == recomp::InputDevice::Keyboard)
+        ? recomp::get_default_keyboard_mappings_for_port(port)
+        : recomp::default_n64_controller_mappings;
 
     for (size_t i = 0; i < recomp::get_num_inputs(); i++) {
         recomp::GameInput cur_input = static_cast<recomp::GameInput>(i);
@@ -418,12 +457,8 @@ bool load_input_device_from_json(const nlohmann::json& config_json, recomp::Inpu
             assign_mapping(
                 device,
                 cur_input,
-                recomp::get_default_mapping_for_input(
-                    device == recomp::InputDevice::Keyboard ?
-                    recomp::default_n64_keyboard_mappings :
-                    recomp::default_n64_controller_mappings,
-                    cur_input
-                )
+                recomp::get_default_mapping_for_input(defaults, cur_input),
+                port
             );
             continue;
         }
@@ -433,7 +468,7 @@ bool load_input_device_from_json(const nlohmann::json& config_json, recomp::Inpu
         for (size_t binding_index = 0; binding_index < std::min(recomp::bindings_per_input, input_json.size()); binding_index++) {
             recomp::InputField cur_field{};
             recomp::from_json(input_json[binding_index], cur_field);
-            recomp::set_input_binding(cur_input, binding_index, device, cur_field);
+            recomp::set_input_binding(cur_input, binding_index, device, cur_field, port);
         }
     }
 
@@ -446,13 +481,50 @@ bool load_controls_config(const std::filesystem::path& path) {
         return false;
     }
 
-    if (!load_input_device_from_json(config_json, recomp::InputDevice::Keyboard, "keyboard")) {
-        assign_all_mappings(recomp::InputDevice::Keyboard, recomp::default_n64_keyboard_mappings);
+    // Check for new per-port format
+    auto ports_it = config_json.find("ports");
+    if (ports_it != config_json.end() && ports_it->is_array()) {
+        const nlohmann::json& ports_array = *ports_it;
+        for (int p = 0; p < recomp::max_ports && p < (int)ports_array.size(); p++) {
+            const nlohmann::json& port_json = ports_array[p];
+
+            // Load mode and pak type
+            recomp::ControllerPortMode mode = from_or_default(port_json, "mode",
+                p == 0 ? recomp::ControllerPortMode::Keyboard : recomp::ControllerPortMode::Off);
+            recomp::set_port_mode(p, mode);
+            recomp::PakType pak_type = from_or_default(port_json, "pak_type", recomp::PakType::ControllerPak);
+            recomp::set_port_pak_type(p, pak_type);
+
+            // Load bindings
+            if (!load_input_device_from_json(port_json, recomp::InputDevice::Keyboard, "keyboard", p)) {
+                assign_all_mappings(recomp::InputDevice::Keyboard, recomp::get_default_keyboard_mappings_for_port(p), p);
+            }
+            if (!load_input_device_from_json(port_json, recomp::InputDevice::Controller, "controller", p)) {
+                assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings, p);
+            }
+        }
+        return true;
     }
 
-    if (!load_input_device_from_json(config_json, recomp::InputDevice::Controller, "controller")) {
-        assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings);
+    // Backward compatibility: old flat format -> load as port 0
+    recomp::set_port_mode(0, recomp::ControllerPortMode::Keyboard);
+    for (int p = 1; p < recomp::max_ports; p++) {
+        recomp::set_port_mode(p, recomp::ControllerPortMode::Off);
     }
+
+    if (!load_input_device_from_json(config_json, recomp::InputDevice::Keyboard, "keyboard", 0)) {
+        assign_all_mappings(recomp::InputDevice::Keyboard, recomp::default_n64_keyboard_mappings, 0);
+    }
+    if (!load_input_device_from_json(config_json, recomp::InputDevice::Controller, "controller", 0)) {
+        assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings, 0);
+    }
+
+    // Set defaults for ports 1-3
+    for (int p = 1; p < recomp::max_ports; p++) {
+        assign_all_mappings(recomp::InputDevice::Keyboard, recomp::get_default_keyboard_mappings_for_port(p), p);
+        assign_all_mappings(recomp::InputDevice::Controller, recomp::default_n64_controller_mappings, p);
+    }
+
     return true;
 }
 
@@ -493,6 +565,7 @@ bool save_cheats_config(const std::filesystem::path& path) {
     config_json["always_have_red_bombs"] = zelda64::get_always_have_red_bombs();
     config_json["infinite_credits"] = zelda64::get_infinite_credits();
     config_json["infinite_lives"] = zelda64::get_infinite_lives();
+    config_json["unlock_all_stages"] = zelda64::get_unlock_all_stages();
 
     return save_json_with_backups(path, config_json);
 }
@@ -511,6 +584,7 @@ bool load_cheats_config(const std::filesystem::path& path) {
     zelda64::set_always_have_red_bombs(from_or_default(config_json, "always_have_red_bombs", zelda64::GenericOnOffOption::Off));
     zelda64::set_infinite_credits(from_or_default(config_json, "infinite_credits", zelda64::GenericOnOffOption::Off));
     zelda64::set_infinite_lives(from_or_default(config_json, "infinite_lives", zelda64::GenericOnOffOption::Off));
+    zelda64::set_unlock_all_stages(from_or_default(config_json, "unlock_all_stages", zelda64::GenericOnOffOption::Off));
     return true;
 }
 

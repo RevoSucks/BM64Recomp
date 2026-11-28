@@ -1,3 +1,5 @@
+#include "netplay.h"
+#include "restart.h"
 #include "recomp_ui.h"
 #include "recomp_input.h"
 #include "zelda_sound.h"
@@ -101,6 +103,21 @@ static int scanned_binding_index = -1;
 static int scanned_input_index = -1;
 static int focused_input_index = -1;
 static int focused_config_option_index = -1;
+static int selected_port = 0;
+static int port_mode_index = 0; // 0=Off, 1=Keyboard, 2=Controller
+static int port_pak_type_index = 0; // 0=ControllerPak, 1=RumblePak
+static int port_controller_index = -1;
+static std::vector<std::string> connected_controller_names;
+
+static void refresh_controller_list() {
+    connected_controller_names = recomp::get_connected_controller_names();
+    if (connected_controller_names.empty()) {
+        connected_controller_names.push_back("No controller detected");
+        port_controller_index = 0;
+    } else {
+        port_controller_index = recomp::get_port_controller_index(selected_port);
+    }
+}
 
 static bool msaa2x_supported = false;
 static bool msaa4x_supported = false;
@@ -116,7 +133,7 @@ int recomp::get_scanned_input_index() {
 }
 
 void recomp::finish_scanning_input(recomp::InputField scanned_field) {
-    recomp::set_input_binding(static_cast<recomp::GameInput>(scanned_input_index), scanned_binding_index, cur_device, scanned_field);
+    recomp::set_input_binding(static_cast<recomp::GameInput>(scanned_input_index), scanned_binding_index, cur_device, scanned_field, selected_port);
     scanned_input_index = -1;
     scanned_binding_index = -1;
     controls_model_handle.DirtyVariable("inputs");
@@ -217,6 +234,30 @@ void close_config_menu() {
     close_config_menu_impl();
 }
 
+// Reset (assets/config_menu.rml): starts the game anew; in netplay every PC of the session does (netplay.cpp).
+void zelda64::open_reset_game_prompt() {
+    bool online = netplay::in_game();
+    recompui::open_choice_prompt(
+        "Are you sure you want to reset the game?",
+        online ? "The game restarts for every player of this online session. Any progress since the last save will be lost."
+               : "Any progress since your last save will be lost.",
+        "Reset",
+        "Cancel",
+        []() {
+            if (netplay::in_game()) {
+                netplay::request_reset();
+            } else {
+                restart::relaunch({ { "BM64_RESTART", "1" }, { "BM64_NETPLAY", "" } });
+            }
+        },
+        []() {},
+        recompui::ButtonVariant::Error,
+        recompui::ButtonVariant::Tertiary,
+        true,
+        "config__reset-game-button"
+    );
+}
+
 void zelda64::open_quit_game_prompt() {
     recompui::open_choice_prompt(
         "Are you sure you want to quit?",
@@ -246,9 +287,33 @@ struct ControlOptionsContext {
     zelda64::RadioBoxMode radio_comm_box_mode;
     zelda64::AimInvertMode invert_y_axis_mode;
     zelda64::AimInvertMode analog_camera_invert_mode;
+    zelda64::GenericOnOffOption update_check_mode;
+    zelda64::GenericOnOffOption quick_start_battle_mode;
 };
 
 ControlOptionsContext control_options_context;
+
+zelda64::GenericOnOffOption zelda64::get_update_check_mode() {
+    return control_options_context.update_check_mode;
+}
+
+void zelda64::set_update_check_mode(zelda64::GenericOnOffOption mode) {
+    control_options_context.update_check_mode = mode;
+    if (general_model_handle) {
+        general_model_handle.DirtyVariable("update_check_mode");
+    }
+}
+
+zelda64::GenericOnOffOption zelda64::get_quick_start_battle_mode() {
+    return control_options_context.quick_start_battle_mode;
+}
+
+void zelda64::set_quick_start_battle_mode(zelda64::GenericOnOffOption mode) {
+    control_options_context.quick_start_battle_mode = mode;
+    if (general_model_handle) {
+        general_model_handle.DirtyVariable("quick_start_battle_mode");
+    }
+}
 
 int recomp::get_rumble_strength() {
     return control_options_context.rumble_strength;
@@ -497,6 +562,7 @@ struct CheatsContext {
     zelda64::GenericOnOffOption always_have_red_bombs;
     zelda64::GenericOnOffOption infinite_credits;
     zelda64::GenericOnOffOption infinite_lives;
+    zelda64::GenericOnOffOption unlock_all_stages;
 
     void reset() {
         moonjump = zelda64::GenericOnOffOption::Off;
@@ -506,6 +572,7 @@ struct CheatsContext {
         always_have_red_bombs = zelda64::GenericOnOffOption::Off;
         infinite_credits = zelda64::GenericOnOffOption::Off;
         infinite_lives = zelda64::GenericOnOffOption::Off;
+        unlock_all_stages = zelda64::GenericOnOffOption::Off;
     }
 
     CheatsContext() {
@@ -599,6 +666,17 @@ void zelda64::set_infinite_lives(zelda64::GenericOnOffOption mode) {
     }
 }
 
+zelda64::GenericOnOffOption zelda64::get_unlock_all_stages() {
+    return cheats_context.unlock_all_stages;
+}
+
+void zelda64::set_unlock_all_stages(zelda64::GenericOnOffOption mode) {
+    cheats_context.unlock_all_stages = mode;
+    if (cheats_model_handle) {
+        cheats_model_handle.DirtyVariable("unlock_all_stages");
+    }
+}
+
 // Helper copied from RmlUi to get a named child.
 Rml::Element* recompui::get_child_by_tag(Rml::Element* parent, const std::string& tag)
 {
@@ -617,6 +695,12 @@ class ConfigTabsetListener : public Rml::EventListener {
     void ProcessEvent(Rml::Event& event) override {
         if (event.GetId() == Rml::EventId::Tabchange) {
             int tab_index = event.GetParameter<int>("tab_index", 0);
+            // Refresh controller list when switching to controls tab
+            if (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::Controls)) {
+                refresh_controller_list();
+                controls_model_handle.DirtyVariable("connected_controller_names");
+                controls_model_handle.DirtyVariable("port_controller_index");
+            }
             bool in_mod_tab = (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::Mods));
             if (in_mod_tab) {
                 recompui::set_config_tabset_mod_nav();
@@ -683,20 +767,26 @@ public:
                 close_config_menu();
             });
 
+        recompui::register_event(listener, "open_reset_game_prompt",
+            [](const std::string& param, Rml::Event& event) {
+                zelda64::open_reset_game_prompt();
+            });
+
         recompui::register_event(listener, "open_quit_game_prompt",
             [](const std::string& param, Rml::Event& event) {
                 zelda64::open_quit_game_prompt();
             });
 
-        recompui::register_event(listener, "toggle_input_device",
+        recompui::register_event(listener, "port_controller_changed",
             [](const std::string& param, Rml::Event& event) {
-                cur_device = cur_device == recomp::InputDevice::Controller
-                    ? recomp::InputDevice::Keyboard
-                    : recomp::InputDevice::Controller;
-                controls_model_handle.DirtyVariable("input_device_is_keyboard");
-                controls_model_handle.DirtyVariable("inputs");
+                int value = event.GetParameter<int>("value", -1);
+                recomp::assign_controller_to_port(selected_port, value);
+                port_controller_index = value;
+                controls_model_handle.DirtyVariable("port_controller_index");
+                controls_model_handle.DirtyVariable("assigned_controller_name");
+                zelda64::save_config();
             });
-            
+
         recompui::register_event(listener, "area_index_changed",
             [](const std::string& param, Rml::Event& event) {
                 debug_context.area_index = event.GetParameter<int>("value", 0);
@@ -865,6 +955,7 @@ public:
             return Rml::Variant{recomp::get_input_enum_name(static_cast<recomp::GameInput>(inputs.at(0).Get<size_t>()))};
         });
 
+
         constructor.BindEventCallback("set_input_binding",
             [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
                 scanned_input_index = inputs.at(0).Get<size_t>();
@@ -876,11 +967,21 @@ public:
 
         constructor.BindEventCallback("reset_input_bindings_to_defaults",
             [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
-                if (cur_device == recomp::InputDevice::Controller) {
-                    zelda64::reset_cont_input_bindings();
-                } else {
-                    zelda64::reset_kb_input_bindings();
+                // Reset all ports: P1 = Keyboard, P2-P4 = Off
+                recomp::set_port_mode(0, recomp::ControllerPortMode::Keyboard);
+                for (int p = 1; p < recomp::max_ports; p++) {
+                    recomp::set_port_mode(p, recomp::ControllerPortMode::Off);
                 }
+                zelda64::reset_input_bindings();
+                selected_port = 0;
+                cur_device = recomp::InputDevice::Keyboard;
+                port_mode_index = static_cast<int>(recomp::ControllerPortMode::Keyboard);
+                port_pak_type_index = static_cast<int>(recomp::PakType::ControllerPak);
+                for (int p = 0; p < recomp::max_ports; p++) {
+                    recomp::set_port_pak_type(p, recomp::PakType::ControllerPak);
+                }
+                refresh_controller_list();
+                zelda64::save_config();
                 model_handle.DirtyAllVariables();
                 nav_help_model_handle.DirtyVariable("nav_help__accept");
                 nav_help_model_handle.DirtyVariable("nav_help__exit");
@@ -891,7 +992,7 @@ public:
             [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
                 recomp::GameInput input = static_cast<recomp::GameInput>(inputs.at(0).Get<size_t>());
                 for (size_t binding_index = 0; binding_index < recomp::bindings_per_input; binding_index++) {
-                    recomp::set_input_binding(input, binding_index, cur_device, recomp::InputField{});
+                    recomp::set_input_binding(input, binding_index, cur_device, recomp::InputField{}, selected_port);
                 }
                 model_handle.DirtyVariable("inputs");
                 graphics_model_handle.DirtyVariable("gfx_help__apply");
@@ -900,10 +1001,52 @@ public:
         constructor.BindEventCallback("reset_single_input_binding_to_default",
             [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
                 recomp::GameInput input = static_cast<recomp::GameInput>(inputs.at(0).Get<size_t>());
-                zelda64::reset_single_input_binding(cur_device, input);
+                zelda64::reset_single_input_binding(cur_device, input, selected_port);
                 model_handle.DirtyVariable("inputs");
                 nav_help_model_handle.DirtyVariable("nav_help__accept");
                 nav_help_model_handle.DirtyVariable("nav_help__exit");
+            });
+
+        constructor.BindEventCallback("select_port",
+            [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
+                selected_port = inputs.at(0).Get<int>();
+                recomp::ControllerPortMode mode = recomp::get_port_mode(selected_port);
+                port_mode_index = static_cast<int>(mode);
+                port_pak_type_index = static_cast<int>(recomp::get_port_pak_type(selected_port));
+                // Sync cur_device with the selected port's mode
+                if (mode == recomp::ControllerPortMode::Controller) {
+                    cur_device = recomp::InputDevice::Controller;
+                } else {
+                    cur_device = recomp::InputDevice::Keyboard;
+                }
+                refresh_controller_list();
+                model_handle.DirtyAllVariables();
+            });
+
+        constructor.BindEventCallback("set_port_mode",
+            [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
+                std::string mode_str = inputs.at(0).Get<std::string>();
+                recomp::ControllerPortMode mode = recomp::ControllerPortMode::Off;
+                if (mode_str == "Keyboard") mode = recomp::ControllerPortMode::Keyboard;
+                else if (mode_str == "Controller") mode = recomp::ControllerPortMode::Controller;
+                recomp::set_port_mode(selected_port, mode);
+                port_mode_index = static_cast<int>(mode);
+                // Sync cur_device with the new mode
+                if (mode == recomp::ControllerPortMode::Controller) {
+                    cur_device = recomp::InputDevice::Controller;
+                } else {
+                    cur_device = recomp::InputDevice::Keyboard;
+                }
+                // Auto-assign first available controller when switching to Controller mode
+                if (mode == recomp::ControllerPortMode::Controller && recomp::get_port_controller_index(selected_port) < 0) {
+                    auto names = recomp::get_connected_controller_names();
+                    if (!names.empty()) {
+                        recomp::assign_controller_to_port(selected_port, 0);
+                    }
+                }
+                refresh_controller_list();
+                model_handle.DirtyAllVariables();
+                zelda64::save_config();
             });
 
         constructor.BindEventCallback("set_input_row_focus",
@@ -937,7 +1080,7 @@ public:
             virtual int Size(void* ptr) override { return recomp::bindings_per_input; }
             virtual Rml::DataVariable Child(void* ptr, const Rml::DataAddressEntry& address) override {
                 recomp::GameInput input = static_cast<recomp::GameInput>((uintptr_t)ptr);
-                return Rml::DataVariable{&input_field_definition_instance, &recomp::get_input_binding(input, address.index, cur_device)};
+                return Rml::DataVariable{&input_field_definition_instance, &recomp::get_input_binding(input, address.index, cur_device, selected_port)};
             }
         };
         // Static instance of the InputField array variable definition to have a fixed pointer to return to RmlUi.
@@ -1008,8 +1151,73 @@ public:
         });
 
         constructor.Bind<int>("active_binding_slot", &scanned_binding_index);
+        constructor.Bind<int>("selected_port", &selected_port);
+        constructor.Bind<int>("port_mode_index", &port_mode_index);
+        constructor.Bind<int>("port_pak_type_index", &port_pak_type_index);
+        constructor.Bind<int>("port_controller_index", &port_controller_index);
+        constructor.RegisterArray<std::vector<std::string>>();
+        constructor.Bind("connected_controller_names", &connected_controller_names);
 
+        constructor.BindFunc("port_mode", [](Rml::Variant& out) {
+            recomp::ControllerPortMode mode = recomp::get_port_mode(selected_port);
+            switch (mode) {
+                case recomp::ControllerPortMode::Off: out = "Off"; break;
+                case recomp::ControllerPortMode::Keyboard: out = "Keyboard"; break;
+                case recomp::ControllerPortMode::Controller: out = "Controller"; break;
+                default: out = "Off"; break;
+            }
+        });
+
+        constructor.BindFunc("pak_type", [](Rml::Variant& out) {
+            recomp::PakType type = recomp::get_port_pak_type(selected_port);
+            switch (type) {
+                case recomp::PakType::ControllerPak: out = "Controller Pak"; break;
+                case recomp::PakType::RumblePak: out = "Rumble Pak"; break;
+                default: out = "Controller Pak"; break;
+            }
+        });
+
+        constructor.BindEventCallback("set_pak_type",
+            [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
+                std::string pak_str = inputs.at(0).Get<std::string>();
+                recomp::PakType pak = recomp::PakType::ControllerPak;
+                if (pak_str == "RumblePak") pak = recomp::PakType::RumblePak;
+                recomp::set_port_pak_type(selected_port, pak);
+                port_pak_type_index = static_cast<int>(pak);
+                model_handle.DirtyVariable("pak_type");
+                model_handle.DirtyVariable("port_pak_type_index");
+                zelda64::save_config();
+            });
+
+        constructor.BindFunc("assigned_controller_name", [](Rml::Variant& out) {
+            out = recomp::get_port_controller_name(selected_port);
+        });
+
+        constructor.BindFunc("is_multiplayer_port", [](Rml::Variant& out) {
+            out = selected_port > 0;
+        });
+
+        auto make_port_style = [](int port) -> std::string {
+            bool is_selected = (selected_port == port);
+            bool is_active = recomp::get_port_mode(port) != recomp::ControllerPortMode::Off;
+            if (is_selected) {
+                return "min-width: 48dp; opacity: 1.0;";
+            } else if (is_active) {
+                return "min-width: 48dp; opacity: 0.7;";
+            } else {
+                return "min-width: 48dp; opacity: 0.3;";
+            }
+        };
+        constructor.BindFunc("port_0_style", [make_port_style](Rml::Variant& out) { out = make_port_style(0); });
+        constructor.BindFunc("port_1_style", [make_port_style](Rml::Variant& out) { out = make_port_style(1); });
+        constructor.BindFunc("port_2_style", [make_port_style](Rml::Variant& out) { out = make_port_style(2); });
+        constructor.BindFunc("port_3_style", [make_port_style](Rml::Variant& out) { out = make_port_style(3); });
+        constructor.BindFunc("port_4_style", [make_port_style](Rml::Variant& out) { out = make_port_style(4); });
+        constructor.BindFunc("port_5_style", [make_port_style](Rml::Variant& out) { out = make_port_style(5); });
+        constructor.BindFunc("port_6_style", [make_port_style](Rml::Variant& out) { out = make_port_style(6); });
+        constructor.BindFunc("port_7_style", [make_port_style](Rml::Variant& out) { out = make_port_style(7); });
         controls_model_handle = constructor.GetModelHandle();
+        refresh_controller_list();
     }
 
     void make_nav_help_bindings(Rml::Context* context) {
@@ -1067,6 +1275,8 @@ public:
         bind_option(constructor, "radio_comm_box_mode", &control_options_context.radio_comm_box_mode);
         bind_option(constructor, "invert_y_axis_mode", &control_options_context.invert_y_axis_mode);
         bind_option(constructor, "analog_camera_invert_mode", &control_options_context.analog_camera_invert_mode);
+        bind_option(constructor, "update_check_mode", &control_options_context.update_check_mode);
+        bind_option(constructor, "quick_start_battle_mode", &control_options_context.quick_start_battle_mode);
 
         general_model_handle = constructor.GetModelHandle();
     }
@@ -1136,6 +1346,7 @@ public:
         bind_option(constructor, "always_have_red_bombs", &cheats_context.always_have_red_bombs);
         bind_option(constructor, "infinite_credits", &cheats_context.infinite_credits);
         bind_option(constructor, "infinite_lives", &cheats_context.infinite_lives);
+        bind_option(constructor, "unlock_all_stages", &cheats_context.unlock_all_stages);
     }
 
     void make_bindings(Rml::Context* context) override {
