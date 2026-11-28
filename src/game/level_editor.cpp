@@ -519,45 +519,45 @@ bool pick(float px, float py, float width, float height, uint32_t& out) {
 
 const char* item_text(int item) {
     switch (item) {
-    case ITEM_FIRE: return "Feuer";
-    case ITEM_BOMB: return "Bombe";
-    case ITEM_HEART: return "Herz";
-    case ITEM_POWER: return "Power-Bombe";
-    case ITEM_SKULL: return "Totenkopf";
-    case ITEM_REMOTE: return "Fernzünder";
+    case ITEM_FIRE: return "Fire";
+    case ITEM_BOMB: return "Bomb";
+    case ITEM_HEART: return "Heart";
+    case ITEM_POWER: return "Power Bomb";
+    case ITEM_SKULL: return "Skull";
+    case ITEM_REMOTE: return "Remote";
     default: return "?";
     }
 }
 
 const char* ramp_text(int kind) {
     switch (kind) {
-    case SHAPE_RAMP_PZ: return "Rampe, steigt nach vorne";
-    case SHAPE_RAMP_NZ: return "Rampe, steigt nach hinten";
-    case SHAPE_RAMP_PX: return "Rampe, steigt nach rechts";
-    default: return "Rampe, steigt nach links";
+    case SHAPE_RAMP_PZ: return "Ramp, rises to the front";
+    case SHAPE_RAMP_NZ: return "Ramp, rises to the back";
+    case SHAPE_RAMP_PX: return "Ramp, rises to the right";
+    default: return "Ramp, rises to the left";
     }
 }
 
 std::string describe(uint32_t at) {
     int x = LEVEL_X(at), l = LEVEL_LAYER(at), z = LEVEL_Z(at);
-    std::string text = "Ebene " + std::to_string(l + 1) + ", Feld " + std::to_string(x) + "/" + std::to_string(z) + ": ";
-    std::string shaped = s.level.shape.count(key(x, 0, z)) ? " (Form geändert)" : "";
+    std::string text = "Layer " + std::to_string(l + 1) + ", tile " + std::to_string(x) + "/" + std::to_string(z) + ": ";
+    std::string shaped = s.level.shape.count(key(x, 0, z)) ? " (shape changed)" : "";
     auto look = s.level.looks.find(key(x, 0, z));
     if (look != s.level.looks.end()) {
-        shaped += " (Optik von Feld " + std::to_string(LEVEL_X(look->second)) + "/" + std::to_string(LEVEL_Z(look->second)) + ")";
+        shaped += " (look of tile " + std::to_string(LEVEL_X(look->second)) + "/" + std::to_string(LEVEL_Z(look->second)) + ")";
     }
     int kind = shaped_kind(x, l, z);
-    if (top_of(column_of(x, z)) < 0) return text + "Loch" + shaped;
+    if (top_of(column_of(x, z)) < 0) return text + "Hole" + shaped;
     if (is_ramp(kind)) return text + ramp_text(kind) + shaped;
-    if (!editable(x, l, z)) return text + "nicht änderbar";
-    static const char* const names[TILE_KINDS] = { "Boden (nie ein Block)", "Boden (Zufallsblock möglich)",
-                                                   "Weicher Block", "Fester Block" };
+    if (!editable(x, l, z)) return text + "cannot be changed";
+    static const char* const names[TILE_KINDS] = { "Floor (never a block)", "Floor (random block allowed)",
+                                                   "Soft block", "Hard block" };
     text += names[kind_at(x, l, z)];
     auto item = s.level.items.find(at);
     if (item != s.level.items.end()) text += std::string(", Item: ") + item_text(item->second);
     int slot = start_at(x, l, z);
-    if (slot >= 0) text += ", Start Spieler " + std::to_string(slot + 1);
-    if (s.level.tiles.count(at) || s.level.items.count(at)) text += " (geändert)";
+    if (slot >= 0) text += ", start of player " + std::to_string(slot + 1);
+    if (s.level.tiles.count(at) || s.level.items.count(at)) text += " (changed)";
     return text + shaped;
 }
 

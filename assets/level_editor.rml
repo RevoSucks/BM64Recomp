@@ -35,16 +35,16 @@
 	<body>
 		<div id="window" data-model="levels_model">
 			<div class="lv">
-				<div class="lv__title">Level-Editor</div>
-				<div class="lv__hint">Ein aktives Level ersetzt seine Stage: wähle im Spiel diese Stage, und es wird gespielt. Im Netplay gelten die aktiven Level des Hosts.</div>
+				<div class="lv__title">Level Editor</div>
+				<div class="lv__hint">An active level replaces its stage: choose that stage in the game and the level is played. In netplay the host's active levels are used.</div>
 				<div class="lv__list">
-					<div class="lv__empty" data-if="lv_rows.size == 0">Noch keine Level. Lege unten eines an.</div>
+					<div class="lv__empty" data-if="lv_rows.size == 0">No levels yet. Create one below.</div>
 					<div class="lv__row" data-for="row, i : lv_rows">
 						<div class="lv__name">{{row.name}}</div>
 						<div class="lv__stage">{{row.stage}}</div>
-						<div class="lv__button" data-class-lv__button--on="row.active" data-event-click="lv_toggle(i)">{{row.active ? 'Aktiv' : 'Inaktiv'}}</div>
-						<div class="lv__button" data-event-click="lv_edit(i)">Bearbeiten</div>
-						<div class="lv__button" data-event-click="lv_delete(i)">Löschen</div>
+						<div class="lv__button" data-class-lv__button--on="row.active" data-event-click="lv_toggle(i)">{{row.active ? 'Active' : 'Inactive'}}</div>
+						<div class="lv__button" data-event-click="lv_edit(i)">Edit</div>
+						<div class="lv__button" data-event-click="lv_delete(i)">Delete</div>
 					</div>
 				</div>
 				<div class="lv__new">
@@ -54,14 +54,14 @@
 					<select class="lv__select" data-value="lv_new_stage">
 						<option data-for="stage, s : lv_stages" data-attr-value="s">{{stage}}</option>
 					</select>
-					<div class="lv__button" onclick="levels_create">Neues Level bearbeiten</div>
+					<div class="lv__button" onclick="levels_create">Edit new level</div>
 				</div>
 				<div class="lv__message">{{lv_message}}</div>
-				<div class="lv__hint">Bearbeiten startet das Programm neu, direkt in die Stage. Die Dateien liegen im Ordner „levels“ des Spiels.</div>
+				<div class="lv__hint">Edit restarts the game straight into the stage. The files are in the game's "levels" folder.</div>
 				<div class="lv__buttons">
 					<button class="menu-list-item" onclick="levels_back">
 						<div class="menu-list-item__bullet">•</div>
-						<div class="menu-list-item__label">Zurück</div>
+						<div class="menu-list-item__label">Back</div>
 					</button>
 				</div>
 			</div>

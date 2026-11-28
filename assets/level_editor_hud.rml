@@ -44,42 +44,42 @@
 			<div class="view" id="hud_view" onkeydown="hud_key" onmousemove="hud_view_move" onmousedown="hud_view_down" onmouseup="hud_view_up" onmouseout="hud_view_out" onmousescroll="hud_view_scroll"></div>
 			<div class="label" data-for="l : hud_labels" data-style-left="l.left" data-style-top="l.top" data-style-color="l.color">{{l.text}}</div>
 			<div class="status" data-class-status--wide="hud_panel_hidden">{{hud_status}}</div>
-			<div class="show-panel" data-if="hud_panel_hidden" onclick="hud_toggle_panel">Panel zeigen (Tab)</div>
+			<div class="show-panel" data-if="hud_panel_hidden" onclick="hud_toggle_panel">Show panel (Tab)</div>
 			<div class="panel" id="panel" data-class-panel--hidden="hud_panel_hidden">
 				<div class="title-row">
-					<div class="title">Level-Editor</div>
-					<div class="tool" onclick="hud_toggle_panel">Ausblenden (Tab)</div>
+					<div class="title">Level Editor</div>
+					<div class="tool" onclick="hud_toggle_panel">Hide (Tab)</div>
 				</div>
 				<input class="name" type="text" maxlength="40" data-value="hud_name" data-event-change="hud_name_changed()"/>
 
-				<div class="heading">Feld</div>
+				<div class="heading">Tile</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_tool == 2" data-event-click="hud_set_tool(2)">Weicher Block</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 3" data-event-click="hud_set_tool(3)">Fester Block</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 0" data-event-click="hud_set_tool(0)">Freier Boden</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 1" data-event-click="hud_set_tool(1)">Zufallsblock möglich</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 2" data-event-click="hud_set_tool(2)">Soft block</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 3" data-event-click="hud_set_tool(3)">Hard block</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 0" data-event-click="hud_set_tool(0)">Free floor</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 1" data-event-click="hud_set_tool(1)">Random block allowed</div>
 					<div class="tool" data-class-tool--selected="hud_tool == 6" data-event-click="hud_set_tool(6)">Original</div>
 				</div>
 
-				<div class="heading">Form</div>
+				<div class="heading">Shape</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_tool == 7" data-event-click="hud_set_tool(7)">Höher</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 8" data-event-click="hud_set_tool(8)">Tiefer</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 11" data-event-click="hud_set_tool(11)">Loch</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 10" data-event-click="hud_set_tool(10)">Ebener Boden</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 7" data-event-click="hud_set_tool(7)">Raise</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 8" data-event-click="hud_set_tool(8)">Lower</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 11" data-event-click="hud_set_tool(11)">Hole</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 10" data-event-click="hud_set_tool(10)">Flat floor</div>
 				</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 4" data-event-click="hud_set_tool(9, 4)">Rampe nach hinten</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 3" data-event-click="hud_set_tool(9, 3)">nach vorne</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 6" data-event-click="hud_set_tool(9, 6)">nach links</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 5" data-event-click="hud_set_tool(9, 5)">nach rechts</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 4" data-event-click="hud_set_tool(9, 4)">Ramp back</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 3" data-event-click="hud_set_tool(9, 3)">front</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 6" data-event-click="hud_set_tool(9, 6)">left</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 9 &amp;&amp; hud_ramp == 5" data-event-click="hud_set_tool(9, 5)">right</div>
 				</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_tool == 12" data-event-click="hud_set_tool(12)">Optik aufnehmen</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 13" data-event-click="hud_set_tool(13)">Optik anwenden</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 12" data-event-click="hud_set_tool(12)">Pick look</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 13" data-event-click="hud_set_tool(13)">Apply look</div>
 				</div>
 
-				<div class="heading">Startpunkt</div>
+				<div class="heading">Start point</div>
 				<div class="tools">
 					<div class="tool slot" style="color: #ffffff;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 0" data-event-click="hud_set_tool(4, 0)">1</div>
 					<div class="tool slot" style="color: #909090;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 1" data-event-click="hud_set_tool(4, 1)">2</div>
@@ -91,31 +91,31 @@
 					<div class="tool slot" style="color: #ffa040;" data-class-tool--selected="hud_tool == 4 &amp;&amp; hud_start_slot == 7" data-event-click="hud_set_tool(4, 7)">8</div>
 				</div>
 
-				<div class="heading">Item im weichen Block</div>
+				<div class="heading">Item in soft block</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 0" data-event-click="hud_set_tool(5, 0)">Feuer</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 1" data-event-click="hud_set_tool(5, 1)">Bombe</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 2" data-event-click="hud_set_tool(5, 2)">Herz</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 4" data-event-click="hud_set_tool(5, 4)">Power-Bombe</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 5" data-event-click="hud_set_tool(5, 5)">Totenkopf</div>
-					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 6" data-event-click="hud_set_tool(5, 6)">Fernzünder</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 0" data-event-click="hud_set_tool(5, 0)">Fire</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 1" data-event-click="hud_set_tool(5, 1)">Bomb</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 2" data-event-click="hud_set_tool(5, 2)">Heart</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 4" data-event-click="hud_set_tool(5, 4)">Power Bomb</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 5" data-event-click="hud_set_tool(5, 5)">Skull</div>
+					<div class="tool" data-class-tool--selected="hud_tool == 5 &amp;&amp; hud_item == 6" data-event-click="hud_set_tool(5, 6)">Remote</div>
 				</div>
 
-				<div class="heading">Spiegeln</div>
+				<div class="heading">Mirror</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--selected="hud_symmetry == 0" data-event-click="hud_set_symmetry(0)">Aus</div>
-					<div class="tool" data-class-tool--selected="hud_symmetry == 1" data-event-click="hud_set_symmetry(1)">Links/Rechts</div>
-					<div class="tool" data-class-tool--selected="hud_symmetry == 2" data-event-click="hud_set_symmetry(2)">Vorne/Hinten</div>
-					<div class="tool" data-class-tool--selected="hud_symmetry == 3" data-event-click="hud_set_symmetry(3)">Vierfach</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 0" data-event-click="hud_set_symmetry(0)">Off</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 1" data-event-click="hud_set_symmetry(1)">Left/Right</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 2" data-event-click="hud_set_symmetry(2)">Front/Back</div>
+					<div class="tool" data-class-tool--selected="hud_symmetry == 3" data-event-click="hud_set_symmetry(3)">Four ways</div>
 				</div>
 
-				<div class="heading">Bearbeiten</div>
+				<div class="heading">Edit</div>
 				<div class="tools">
-					<div class="tool" data-class-tool--off="!hud_can_undo" onclick="hud_undo">Rückgängig</div>
-					<div class="tool" data-class-tool--off="!hud_can_redo" onclick="hud_redo">Wiederholen</div>
+					<div class="tool" data-class-tool--off="!hud_can_undo" onclick="hud_undo">Undo</div>
+					<div class="tool" data-class-tool--off="!hud_can_redo" onclick="hud_redo">Redo</div>
 				</div>
 
-				<div class="heading">Regeln</div>
+				<div class="heading">Rules</div>
 				<div class="rule" data-for="r, i : hud_rules">
 					<div class="rule__name">{{r.name}}</div>
 					<div class="tool" data-event-click="hud_rule(i, -1)">-</div>
@@ -125,12 +125,12 @@
 
 				<div class="heading">Level</div>
 				<div class="tools">
-					<div class="tool" onclick="hud_save">Speichern{{hud_dirty ? ' *' : ''}}</div>
-					<div class="tool" onclick="hud_save_quit">Speichern und beenden</div>
-					<div class="tool" onclick="hud_quit">Beenden</div>
+					<div class="tool" onclick="hud_save">Save{{hud_dirty ? ' *' : ''}}</div>
+					<div class="tool" onclick="hud_save_quit">Save and quit</div>
+					<div class="tool" onclick="hud_quit">Quit</div>
 				</div>
 				<div class="message">{{hud_message}}</div>
-				<div class="hint">Linke Maustaste setzt (ziehen malt), rechte stellt das Feld der Stage wieder her (bei Form-Werkzeugen die ganze Säule). Eine Rampe steigt vom Feld zur nächsten Ebene an. Optik aufnehmen: Klick auf ein Feld der Stage; Optik anwenden gibt anderen Feldern dessen Oberfläche und Seiten (rechts: wieder automatisch). Strg+Z / Strg+Y: rückgängig / wiederholen, Strg+S: speichern. Tab: Panel aus- und einblenden. Mausrad: zoomen, mittlere Maustaste ziehen: verschieben, 0 oder Pos1: ganze Stage. Gelb: Cursor, dunkel: dort kann ein Zufallsblock fallen, farbig: Startpunkte und Items.</div>
+				<div class="hint">Left mouse button sets (drag to paint), right restores the stage's tile (with shape tools the whole column). A ramp rises from its tile to the next layer up. Pick look: click a tile of the stage; Apply look gives other tiles its top and sides (right: automatic again). Ctrl+Z / Ctrl+Y: undo / redo, Ctrl+S: save. Tab: hide and show the panel. Mouse wheel: zoom, drag with the middle button: pan, 0 or Home: whole stage. Yellow: cursor, dark: a random block can appear there, coloured: start points and items.</div>
 			</div>
 		</div>
 	</body>

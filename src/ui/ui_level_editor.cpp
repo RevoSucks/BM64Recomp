@@ -23,7 +23,7 @@ struct LevelRow {
 struct ListModel {
     std::vector<LevelRow> rows;
     std::vector<std::string> stages;
-    std::string new_name = "Mein Level";
+    std::string new_name = "My Level";
     int new_stage = 0;
     std::string message;
 } list_model;
@@ -93,13 +93,13 @@ struct RuleSpec {
     int min, max;
 };
 const RuleSpec rule_specs[6] = {
-    { "Zeit (Minuten)", 1, 5 }, { "Sudden Death", 0, 1 }, { "Geister", 0, 1 },
-    { "Bomben am Start", 1, 8 }, { "Feuer am Start", 1, 8 }, { "Zufallsblöcke", 0, 60 },
+    { "Time (minutes)", 1, 5 }, { "Sudden Death", 0, 1 }, { "Ghosts", 0, 1 },
+    { "Bombs at start", 1, 8 }, { "Fire at start", 1, 8 }, { "Random blocks", 0, 60 },
 };
 
 std::string rule_text(int rule, int value) {
-    if (value < 0) return "Standard";
-    if (rule == 1 || rule == 2) return value ? "An" : "Aus";
+    if (value < 0) return "Default";
+    if (rule == 1 || rule == 2) return value ? "On" : "Off";
     return std::to_string(value);
 }
 
@@ -148,14 +148,14 @@ void quit_editor() {
         levels::leave_editor();
         return;
     }
-    recompui::open_choice_prompt("Ungespeicherte Änderungen", "Das Level hat Änderungen, die noch nicht gespeichert sind.",
-        "Verwerfen und beenden", "Zurück", []() { levels::leave_editor(); }, []() {},
+    recompui::open_choice_prompt("Unsaved changes", "The level has changes that are not saved yet.",
+        "Discard and quit", "Back", []() { levels::leave_editor(); }, []() {},
         recompui::ButtonVariant::Error, recompui::ButtonVariant::Tertiary, true, "");
 }
 
 void save_level() {
     levels::editor::set_name(hud.name);
-    hud.message = levels::editor::save() ? "Gespeichert: " + levels::editor::file() : "Speichern fehlgeschlagen.";
+    hud.message = levels::editor::save() ? "Saved: " + levels::editor::file() : "Saving failed.";
 }
 
 } // namespace
@@ -189,7 +189,7 @@ void recompui::update_level_editor() {
     last = now;
     levels::editor::Status status = levels::editor::status();
     hud.ready = status.ready;
-    hud.status = status.ready ? (status.has_cursor ? status.tile_text : "Zeige mit der Maus auf ein Feld.") : "Die Stage lädt...";
+    hud.status = status.ready ? (status.has_cursor ? status.tile_text : "Point the mouse at a tile.") : "The stage is loading...";
     hud.dirty = status.dirty;
     hud.can_undo = levels::editor::can_undo();
     hud.can_redo = levels::editor::can_redo();
@@ -221,13 +221,13 @@ public:
         });
         recompui::register_event(listener, "levels_create", [](const std::string&, Rml::Event&) {
             levels::Level level;
-            level.name = list_model.new_name.empty() ? "Mein Level" : list_model.new_name;
+            level.name = list_model.new_name.empty() ? "My Level" : list_model.new_name;
             level.stage = std::clamp(list_model.new_stage, 0, LEVEL_STAGES - 1);
             std::string file = levels::new_file_name(level.name);
             if (levels::save(file, level)) {
                 levels::start_editor(file);
             } else {
-                list_model.message = "Konnte " + file + " nicht anlegen.";
+                list_model.message = "Could not create " + file + ".";
                 refresh_list();
             }
         });
@@ -256,7 +256,7 @@ public:
             size_t index = inputs.empty() ? 0 : inputs.at(0).Get<size_t>();
             if (index >= list_model.rows.size()) return;
             if (netplay::in_game()) {
-                list_model.message = "Während einer Netplay-Partie lassen sich die Level nicht ändern.";
+                list_model.message = "Levels cannot be changed during a netplay session.";
             } else {
                 levels::set_active(list_model.rows[index].file, !list_model.rows[index].active);
                 list_model.message = "";
@@ -266,7 +266,7 @@ public:
         constructor.BindEventCallback("lv_delete", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& inputs) {
             std::string file = row_file(inputs);
             if (file.empty()) return;
-            recompui::open_choice_prompt("Level löschen?", "Die Datei " + file + " wird gelöscht.", "Löschen", "Abbrechen",
+            recompui::open_choice_prompt("Delete level?", "The file " + file + " will be deleted.", "Delete", "Cancel",
                 [file]() { levels::remove(file); refresh_list(); }, []() {},
                 recompui::ButtonVariant::Error, recompui::ButtonVariant::Tertiary, true, "");
         });
@@ -312,8 +312,8 @@ public:
             levels::editor::Status status = levels::editor::status();
             if ((levels::editor::Tool)hud.tool == levels::editor::Tool::LookPick && !erasing && status.has_cursor) {
                 hud.tool = (int)levels::editor::Tool::LookPaint;
-                hud.message = "Optik von Feld " + std::to_string(LEVEL_X(status.cursor)) + "/" +
-                              std::to_string(LEVEL_Z(status.cursor)) + " aufgenommen. Male sie auf Felder.";
+                hud.message = "Look of tile " + std::to_string(LEVEL_X(status.cursor)) + "/" +
+                              std::to_string(LEVEL_Z(status.cursor)) + " picked. Paint it on tiles.";
                 hud_handle.DirtyVariable("hud_tool");
                 hud_handle.DirtyVariable("hud_message");
             }
