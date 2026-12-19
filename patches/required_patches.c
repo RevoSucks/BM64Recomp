@@ -889,6 +889,7 @@ typedef struct Player {
 extern Player g_Players[8]; //0x800AEDF0
 extern u32 D_802AC624; // lives
 extern u32 D_802AC628; // credits
+extern u16 D_802AC650[]; // [3] (0x802AC656): extra battle stages unlock flag
 
 RECOMP_EXPORT void Recomp_ProcessCheats() {
     osContGetReadData(&tempPad);
@@ -971,6 +972,16 @@ RECOMP_EXPORT void Recomp_ProcessCheats() {
             break;
         case (enum GenericOffOnOption)ON:
             D_802AC624 = 99;
+            break;
+    }
+
+    /* Unlock Battle Stages (GameShark "Extra Battle Stages": 812AC656 0001) */
+    switch (recomp_get_unlock_battle_stages()) {
+        default:
+        case (enum GenericOffOnOption)OFF:
+            break;
+        case (enum GenericOffOnOption)ON:
+            D_802AC650[3] = 1; // 0x802AC656
             break;
     }
 }
