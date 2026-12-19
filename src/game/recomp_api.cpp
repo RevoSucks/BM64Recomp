@@ -195,6 +195,10 @@ extern "C" void recomp_get_infinite_lives(uint8_t* rdram, recomp_context* ctx) {
     _return(ctx, static_cast<int>(zelda64::get_infinite_lives()));
 }
 
+extern "C" void recomp_get_unlock_battle_stages(uint8_t* rdram, recomp_context* ctx) {
+    _return(ctx, static_cast<int>(zelda64::get_unlock_battle_stages()));
+}
+
 extern "C" void recomp_load_overlays(uint8_t * rdram, recomp_context * ctx) {
     u32 rom = _arg<0, u32>(rdram, ctx);
     PTR(void) ram = _arg<1, PTR(void)>(rdram, ctx);
